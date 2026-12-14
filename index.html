@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#90bbd8">
+  <meta name="description" content="八月、水ノ瀬。小川に沿って、夏休みのあぜ道を歩く。">
+  <title>水ノ瀬の夏</title>
+  <link rel="icon" href="data:,">
+  <style>
+    * { margin:0; box-sizing:border-box }
+    html, body { width:100%; height:100%; overflow:hidden; background:#91b8cc; color:#182830 }
+    canvas { display:block; width:100%; height:100%; outline:none; cursor:grab; touch-action:none }
+    canvas:active { cursor:grabbing }
+    #error { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font:1rem/1.8 sans-serif }
+  </style>
+</head>
+<body>
+  <canvas tabindex="0" aria-label="水ノ瀬の夏。画面をクリックし、マウスで見回し、WASD または矢印キーで歩きます。"></canvas>
+  <noscript>この風景を歩くには、JavaScript を有効にしてください。</noscript>
+  <div id="error" role="alert"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
