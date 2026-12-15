@@ -120,7 +120,7 @@ const fragmentShader=/*glsl*/`
     return h*near;
   }
   #else
-  float heightAt(vec2 p){ return .00054*texture2D(grain,p*.048+elapsed*.002).x; }
+  float heightAt(vec2 p){ return .00054*texture2D(grain,p*.048+elapsed*.002).x+.022*wadeRings(p,vec2(0.),elapsed); }
   #endif
   void main(){
     vec2 uv=gl_FragCoord.xy/resolution;
@@ -200,12 +200,17 @@ const fragmentShader=/*glsl*/`
       float pattern=carriedNoise(p,fine)*.62+lines*.38;
       // Coverage: thin flecks where there is little foam, rafts where there is much.
       float th=.9-.42*envelope;
-      float foam=smoothstep(th,th+.07,pattern)*(.55+.45*smoothstep(.05,.4,envelope));
+      float foam=smoothstep(th-.02,th+.11,pattern)*(.55+.45*smoothstep(.05,.4,envelope));
+      // Rafts are made of bubbles: lacy, with open water between the clumps,
+      // rather than solid sheets with cut edges.
+      float lace=smoothstep(.2,.62,fine*.7+pattern*.3);
+      foam*=mix(1.,.3+.7*lace,near);
       // Loose bubbles riding the current.
       foam+=smoothstep(.86,.93,fine)*smoothstep(.04,.35,envelope)*near*.8;
       foam+=min(legs.z,1.)*smoothstep(.6,.85,texture2D(grain,p*.83-drift*elapsed*.9).a)*.45;
       // A wet collar where stones break the surface in moving water.
       float collar=(1.-smoothstep(.004,.03,vdepth))*smoothstep(.06,.22,speed)*smoothstep(.15,.5,length(r.zw));
+      collar*=mix(1.,smoothstep(.3,.7,fine*.55+pattern*.45),near);
       foam=clamp(foam+collar*.7,0.,1.);
       // Sun glitter: a microfacet lobe as wide as the ripples the pixel
       // cannot resolve, sparkling where the carried fine ripples are steep.
@@ -217,7 +222,9 @@ const fragmentShader=/*glsl*/`
       float fs=.02+.98*pow(1.-max(dot(H,V),0.),5.);
       float glitter=lobe*fs*sparkle/(4.*max(dot(n,V),.08))*1.1;
       vec3 surface=mix(bed,reflected,fresnel)+sunlight*glitter*vec3(1.,.96,.86);
-      surface=mix(surface,vec3(.78,.84,.82)*(.3+.75*sunlight),foam*.82);
+      // Thin froth lets the bed show; clumps catch the sun unevenly.
+      vec3 froth=vec3(.78,.84,.82)*(.3+.75*sunlight)*(.8+.32*fine);
+      surface=mix(surface,froth,foam*(.58+.3*lace));
     #else
       // Muddy, shallow water: closer to Fresnel than a mirror, so bright
       // cumulus in a puddle keeps its modelling instead of clipping.

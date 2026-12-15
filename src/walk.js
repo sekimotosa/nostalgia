@@ -1,6 +1,6 @@
 import { walkerShadow } from './render/walker-shadow.js'
 import * as T from 'three'
-import { clamp, smooth, noise, ground, riverX, waterLine, overBridge, pathX, pathRadius } from './land.js'
+import { clamp, smooth, noise, ground, riverX, waterLine, overBridge, pathX, pathRadius, puddles, puddleDistance } from './land.js'
 import { boulders } from './water/channel.js'
 import { eyeOnly } from './render/layers.js'
 
@@ -287,6 +287,9 @@ export function walker(ctx) {
     pose(dt)
     const leg=wader.legs[Math.floor(bob/Math.PI)&1]
     if(footfall&&leg.depth>.02)wader.rings.push({x:leg.x,z:leg.z,age:0,strength:clamp(leg.depth/.12)*(.55+.6*run)})
+    // A sandal landing in a puddle on the track rings it too.
+    else if(footfall&&puddles.some(p=>puddleDistance(leg.x,leg.z,p)<.97))
+      wader.rings.push({x:leg.x,z:leg.z,age:0,strength:.6+.5*run,puddle:true})
   }
   place(0,22)
   return {step,place,clearKeys,pos,wader,get yaw(){return yaw},get pitch(){return pitch}}

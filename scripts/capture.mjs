@@ -51,6 +51,8 @@ try{
     await writeFile(resolve(dir,name+'.png'),Buffer.from(data.split(',')[1],'base64'))
     console.log(name,JSON.stringify(stats))
     if(process.env.BUFFERS)await inspectBuffers(page,dir,name,process.env.BUFFERS)
+    // POST: optional JS evaluated after each shot; its result is printed.
+    if(process.env.POST)console.log(name,'post',JSON.stringify(await page.evaluate(process.env.POST)))
   }
   for(const name of args.length?args:['start','lane','river','bridge','farmhouse','mirror','truck','reverse']){
     console.time(name)
@@ -71,6 +73,13 @@ try{
       const end=await page.evaluate(()=>window.minase.advance(.23))
       assert.ok(end.position[2]<start.position[2]-5)
       await shot(name,end)
+    }else if(name==='splash'){
+      // Back into the puddle at z=8.3, looking at the rings the feet left.
+      await page.evaluate(()=>window.minase.view(-1.3,9.6,Math.PI,-.62))
+      await page.keyboard.down('s')
+      await page.evaluate(()=>window.minase.step(1.3))
+      await page.keyboard.up('s')
+      await shot(name,await page.evaluate(()=>window.minase.advance(.12)))
     }else if(name==='wade'){
       // From the left bank into the stream at z=7.5, then a few slow steps
       // looking down at the legs, the wake, the rings and the caustics.

@@ -73,3 +73,18 @@ Culling and performance follow after these land.
 - 高設定 1440×810 の開始時、集落、影、川など18カットを撮影。初期状態の start は初回約663万三角形、river は約215万。SwiftShader なので実機 FPS との比較はしない。
 - scripts/capture.mjs の BUFFERS 指定で各描画段階を記録。低設定で川岸の水際を検証。HDRの段階で赤い帯が存在し、環境マップを外す対照実験で消失。環境光側の対処が必要。
 - 農家・商店・塀・庭の配置に合わせて地形の間接光を落とすテクスチャを追加。物体ごとの追加の描画は不要。統合画像はこれから確認。
+
+## 2026-12-14 第5回（Claude）遠景の影と負の放射輝度
+
+- 開始時の HEAD を高設定 1440×810 で18カット撮影（test-results/r5-high/）。
+- 遠景の影：src/render/far-shadow.js。近距離の影マップ（視点の7m先 ±30m）の外では家・木・塀が影なしで平板だった。230m 四方の静的影マップを初回に一度だけ描き、sunmask の太陽光に掛ける。WebGLShadowMap.render は renderer.render の内部状態が必要なため、1画素の描画中に onBeforeRender から呼ぶ。
+- 白黒のブロック：BUFFERS=hdr の負画素検査（buffers.mjs を拡張）と、素材ごとに識別番号を埋め込む診断（PRE）、プローブを再撮影しながらメッシュを二分探索する診断（POST）で特定。細線シェーダ（自転車のスポーク）の被覆率超過と、MSAA の縁での外挿。wires.js の clamp と、組み込み素材の最終出力の clamp・NaN 除去で負画素 0。
+- 泡：穴あき・半透明・縁を柔らかく（高設定 river と settle:6.4,4.4,3.1416,-.5 で比較、効果は小さい）。
+- 水たまりの足踏み波紋：walk.js が水たまり内の着地を wader.rings に積み、水たまりの heightAt に入水と同じ wadeRings を加算（係数 .022。.0065 では見えず、.065 では強すぎた）。撮影カット splash を追加。
+- 高設定 1440×810 の変更後18カット test-results/r5-after/（BUFFERS=hdr の検査画像つき、全カット負画素 0）。低設定の変更前後 test-results/r5-before-low/ と r5-after-low/。
+- 反射の稲：稲波の沈み込みを視点（DETAIL レイヤーのカメラ）だけに限定。反射とミラーでは株がないため全高で映す。
+- 森の影：インポスターに影用の深度素材を付け、遠景影マップにだけ入れる。水面（川・田水）の日照にも遠景影を掛ける。高設定 reverse で森の縁と林床の陰影を確認、負画素 0、テスト15件成功。
+- 川石：濡れ帯を水位から数cmに限定（bridge.js）。橋から見下ろす 6.5,1.18,3.14,-.49 で比較。
+- 診断の再現：素材識別は PRE で各素材の dithering_fragment の後に `if(負 or NaN) gl_FragColor=vec4(1000.,id,0.,1.)` を挿入し、POST で film.hdr を読み G/R*1000 で id を復元（MSAA で値が薄まるため比で読む）。プローブの原因は POST で probe.update を繰り返しつつメッシュの半分を非表示にする二分探索。
+- 橋から見下ろした川の白い斑点：泡の合成を外しても残るため雲の映り込みと判明。
+- 最終確認（第5回）：npm test 15件成功、npm run build 成功。高設定 1440×810 の25枚 test-results/r5-final/、低設定 960×540 の19枚 test-results/r5-final-low/（walk・wade・splash・stride を含む）。すべて終了コード 0、Chromium エラーなし、HDR の負画素・非有限画素 0。未コミット。

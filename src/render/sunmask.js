@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { farShadowUniforms, farShadowGLSL } from './far-shadow.js'
 
 // One hook for everything that modulates direct sunlight per world position:
 // cloud shadows (render/clouds*) and underwater caustics (water/caustics*).
@@ -16,7 +17,7 @@ import * as T from 'three'
 // diffuse irradiance as a fraction of the sun's, e.g. light thrown up by water.
 // It may call the cloud and caustics chunks, which come first.
 
-export const sunUniforms = { sunMaskOn: { value: 1 } }
+export const sunUniforms = { sunMaskOn: { value: 1 }, ...farShadowUniforms }
 const parts = { walker: 'float walkerMask(vec3 p){return 1.;}', cloud: 'float cloudMask(vec3 p){return 1.;}', caustics: 'float causticsMask(vec3 p){return 1.;}', glow: 'float glowLight(vec3 p,vec3 n){return 0.;}' }
 
 export function registerSunMask(name, glsl, uniforms = {}) {
@@ -27,8 +28,8 @@ export function registerSunMask(name, glsl, uniforms = {}) {
 
 // Assembled lazily: owners may register after this module loads.
 export function sunMaskGLSL(receiveWalker=true) {
-  const decl = Object.entries(sunUniforms).map(([k, u]) => `uniform ${glslType(u.value)} ${k};`).join('\n')
-  return `${decl}\n${parts.cloud}\n${parts.caustics}\n${receiveWalker?parts.walker:'float walkerMask(vec3 p){return 1.;}'}\nfloat sunMask(vec3 p){ if(sunMaskOn<.5) return 1.; return cloudMask(p)*causticsMask(p)*walkerMask(p); }\n${parts.glow}\nfloat sunGlow(vec3 p,vec3 n){ if(sunMaskOn<.5) return 0.; return glowLight(p,n); }\n`
+  const decl = Object.entries(sunUniforms).map(([k, u]) => `uniform ${u.glsl ?? glslType(u.value)} ${k};`).join('\n')
+  return `${decl}\n${parts.cloud}\n${parts.caustics}\n${receiveWalker?parts.walker:'float walkerMask(vec3 p){return 1.;}'}\nfloat sunMask(vec3 p){ if(sunMaskOn<.5) return 1.; return cloudMask(p)*causticsMask(p)*walkerMask(p); }\n${parts.glow}\nfloat sunGlow(vec3 p,vec3 n){ if(sunMaskOn<.5) return 0.; return glowLight(p,n); }\n${farShadowGLSL}\n`
 }
 
 function glslType(v) {
@@ -45,7 +46,7 @@ function glslType(v) {
 // Patch built-in chunks once. Material programs are compiled at first render,
 // after every module has registered, so the assembled GLSL is complete.
 // Materials that were never patched keep the sun unmodified.
-const FALLBACK = 'float sunMask(vec3 p){return 1.;} float sunGlow(vec3 p,vec3 n){return 0.;} /*sun-mask*/'
+const FALLBACK = 'float sunMask(vec3 p){return 1.;} float sunGlow(vec3 p,vec3 n){return 0.;} float farShadow(vec3 p,vec3 n){return 1.;} /*sun-mask*/'
 let patched = false
 export function installSunMask(scene) {
   if (!patched) {
@@ -65,7 +66,7 @@ export function installSunMask(scene) {
     `
     const anchor = 'getDirectionalLightInfo( directionalLight, directLight );'
     if (!C.lights_fragment_begin.includes(anchor)) throw new Error('three.js lights chunk changed')
-    C.lights_fragment_begin = C.lights_fragment_begin.replace(anchor, anchor + '\n\t\t#if UNROLLED_LOOP_INDEX == 0\n\t\tdirectLight.color *= sunMask( vSunWorld );\n\t\t#endif')
+    C.lights_fragment_begin = C.lights_fragment_begin.replace(anchor, anchor + '\n\t\t#if UNROLLED_LOOP_INDEX == 0\n\t\tdirectLight.color *= sunMask( vSunWorld );\n		if ( receiveShadow ) directLight.color *= farShadow( vSunWorld, inverseTransformDirection( geometryNormal, viewMatrix ) );\n\t\t#endif')
     C.lights_fragment_begin += `
       #if NUM_DIR_LIGHTS > 0
       { float glow = sunGlow( vSunWorld, inverseTransformDirection( geometryNormal, viewMatrix ) );
@@ -73,6 +74,14 @@ export function installSunMask(scene) {
       #endif
     `
     C.lights_pars_begin = C.lights_pars_begin + '\n' + FALLBACK + '\n'
+    // Sliver triangles at MSAA edges evaluate the shader outside the triangle.
+    // Extrapolated varyings can produce huge negative or NaN radiance there,
+    // which bloom then spreads into black and white blocks (and the lighting
+    // probe spreads valley-wide). Light is never negative.
+    const out = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );'
+    if (!C.opaque_fragment.includes(out)) throw new Error('three.js opaque chunk changed')
+    C.opaque_fragment = C.opaque_fragment.replace(out,
+      'outgoingLight = clamp( outgoingLight, 0., 6e4 );\nif ( any( isnan( outgoingLight ) ) ) outgoingLight = vec3( 0. );\n' + out)
   }
   // Built-in lit materials receive the shared uniform objects by reference.
   const seen = new Set()

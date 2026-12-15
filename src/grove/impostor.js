@@ -220,8 +220,11 @@ export function impostorMaterials(ctx, atlas, { coverage }) {
     defines: { NV: nv, ...defines, ...(coverage ? { COVERAGE: 1 } : {}) },
     alphaToCoverage: !!coverage, side: T.DoubleSide
   })
+  // Silhouette from the sun for the wide static shadow map (render/far-shadow.js).
+  // In that pass cameraPosition is the light's, so each card turns to the sun.
+  const shadow = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { NV: nv, PARALLAX: 1 }, side: T.DoubleSide })
   return {
-    uniforms,
+    uniforms, shadow,
     near: make({ PARALLAX: 1, DEPTH_OFFSET: 1 }),
     mid: make({ PARALLAX: 1 }),
     far: make({})
@@ -289,6 +292,8 @@ export function impostorField(ctx, atlas, trees, { coverage = false, fade = [0, 
       group.add(m)
     }
     near.layers.set(DETAIL)
+    near.customDepthMaterial = mats.shadow
+    near.userData.castsFar = true
     far.layers.set(REFLECTION)
     chunks.push({ near, far, box, ring, count: list.length })
   }

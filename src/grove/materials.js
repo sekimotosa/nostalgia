@@ -95,6 +95,7 @@ export function patch(ctx, materials, name) {
       const mesh = new Mesh(data.finish(), materials[part])
       mesh.name = 'grove/' + name + '/' + part
       mesh.castShadow = casts && part !== 'distant'
+      mesh.userData.castsFar = mesh.castShadow
       mesh.receiveShadow = receives && part !== 'distant'
       if (materials[part + 'Depth']) mesh.customDepthMaterial = materials[part + 'Depth']
       if (mesh.castShadow && Number.isFinite(shadowDistance)) {

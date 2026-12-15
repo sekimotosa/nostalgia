@@ -402,16 +402,21 @@ export function canopyMaterial(ctx) {
   const mat = new T.MeshLambertMaterial({ name: '稲波', vertexColors: true })
   mat.defines = { LEAF_TRANS: '.5', LEAF_GLOSS: '.2', LEAF_SKY: '.05', LEAF_BACK: '.32' }
   const shared = uniforms(ctx)
+  // The hills (field/beds.js) are drawn for the eye only. Planar reflections
+  // and the curve mirror's probe see this canopy alone, so for them it keeps
+  // its full height instead of sinking under hills that are not there.
+  const eyePass = { value: 1 }
+  mat.userData.eyePass = eyePass
   mat.onBeforeCompile = shader => {
-    Object.assign(shader.uniforms, shared)
-    shader.vertexShader = 'attribute float cover;\nvarying vec4 vLeaf;\nvarying vec4 vTint;\nvarying vec2 fieldPos;\n' + windGLSL + shader.vertexShader
+    Object.assign(shader.uniforms, shared, { canopyEye: eyePass })
+    shader.vertexShader = 'uniform float canopyEye;\nattribute float cover;\nvarying vec4 vLeaf;\nvarying vec4 vTint;\nvarying vec2 fieldPos;\n' + windGLSL + shader.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         fieldPos=position.xz;
         float d=length(position.xz-cameraPosition.xz);
         vec3 g=gust(position.xz);
-        bool eye=cameraPosition.y>.1;
+        bool eye=canopyEye>.5&&cameraPosition.y>.1;
         transformed.y+=(g.z-.3)*.035*cover;
-        transformed.y-=cover*.3*(1.-smoothstep(${(R.R2 - 8).toFixed(1)},${(R.R2 + 12).toFixed(1)},d));
+        if(eye)transformed.y-=cover*.3*(1.-smoothstep(${(R.R2 - 8).toFixed(1)},${(R.R2 + 12).toFixed(1)},d));
         transformed.y-=eye?.9*(1.-smoothstep(${(R.R0 + 1.2).toFixed(1)},${(R.R0 + 4.6).toFixed(1)},d)):0.;
         vTint=vec4(color*(1.+.22*g.z),1.);
         vLeaf=vec4(0.,1.,.3+.5*g.z,.75+.25*cover);

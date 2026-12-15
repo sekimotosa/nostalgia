@@ -149,7 +149,10 @@ function addStones(ctx) {
         vec4 a=texture2D(grain,uvRock*.049);
         vec4 b=texture2D(grain,uvRock*.289);
         float vein=smoothstep(.87,.97,sin(granite.x*25.+granite.z*15.+granite.y*9.+a.r*2.+b.r*1.11));
-        float wet=smoothstep(-.43,-.27,granite.y+.0028*granite.z+.06*a.g);
+        // Height above the stream surface (land.js waterLine). Splash keeps a
+        // few ragged centimetres dark and glossy; above that the stone is dry.
+        float above=granite.y+.385+.0028*granite.z;
+        float wet=smoothstep(.012,.04,above-.035*(a.g-.5)-.03*(b.g-.5));
         diffuseColor.rgb*=.46+.32*a.b+.39*b.r+.13*b.b+.18*vein;
         diffuseColor.rgb*=mix(vec3(.37,.42,.41),vec3(1.),wet);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.073,.102,.031),smoothstep(.68,.924,a.g*.754+b.g*.3)*wet*.77);`)

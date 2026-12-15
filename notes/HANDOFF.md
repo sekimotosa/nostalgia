@@ -1,17 +1,32 @@
 # HANDOFF — 水ノ瀬
 [再開時に貼り付ける依頼文](RESUME.md)
 
-## 作業中の引き継ぎ　2026-12-14 20:02 JST
+## 作業中の引き継ぎ　2026-12-15（第5回 Claude）
 
 ユーザーの要望は、利用上限まで自律的に実装・試遊・改善を繰り返すこと。途中で切れたら、別モデルが現在の作業ツリーをそのまま引き継ぐ。確認が必要な項目があっても他の作業を進める。**遠くても見えるものは描く。** 主視点から見えなくても反射や影に必要なら残す。対象は昭和の日本の夏休みを歩く、写真のようなリアルタイム3Dシーン。人間の資料 [依頼](../docs/README.md) と [追加要望](../docs/REF_INFO.md) は編集しない。
 
+### 2026-12-14 第5回（Claude）再開メモ　※随時更新
+
+- 作業ツリーは git の初回コミット c0e2b40 から再開（未コミットの変更あり、下記）。npm test 15件成功、npm run build 成功。
+- **完了（未コミット）遠景の影**　src/render/far-shadow.js（新規）。視点追従の影マップ（±30m）の外側を、谷全体 230m 四方の静的な影マップ（高 3072²・低 2048²）で補う。初回フレームに一度だけ描画（daylight.js）。sunmask.js が太陽光0番に farShadow(p,n) を掛ける（receiveShadow の物体のみ、近距離の影マップの端 .41〜.49 でフェードイン）。grove の距離で影を切る植生は userData.castsFar で遠景マップにだけ含める。効果：path カットで遠くの家の軒下・樹冠・木陰が付いた。インポスターの森と山稜は対象外（焼き込み陰影）。
+- **完了（未コミット）白黒ブロックの破綻**　高設定の path/shop/farmhouse/river/mirror で HDR に -32752 の画素。原因は2つ。(1) props/wires.js の細線シェーダの被覆率が 1 を超え、ブレンドで背景を引いて負の放射輝度（ミラー位置の環境光キューブに入り谷全体へ）。clamp で修正。(2) MSAA の縁で三角形外の外挿値により farm/sugi・cotton などが巨大な負値。sunmask.js で opaque_fragment に clamp(0,6e4) と NaN 除去を追加。修正後は全カットで負画素 0。
+- **完了（未コミット）泡**　water/index.js の泡を細かい流れ乗りノイズで穴あき・半透明にし、縁を柔らかく、石の周りの輪を途切れさせた（効果は小さい、悪化なし）。
+- **完了（未コミット）水たまりの足踏み波紋**　walk.js で着地点が水たまり内（puddleDistance<.97）なら wader.rings に追加。水たまりのシェーダ heightAt に .022*wadeRings を加算。撮影カット splash（後ろ向きに水たまりへ入る）を capture.mjs に追加。比較 test-results/r5-before-low/splash.png → r5-after-low/splash.png。
+- **完了（未コミット）反射の稲**　稲の株（field/beds.js）は視点専用なので、川・水たまりの反射とミラーのプローブでは「稲波」（meadow.js の面）だけが映る。従来は視点からの距離で稲波を .3〜.9m 沈めていたため反射でも沈んでいた。rice.js の canopyEye uniform を、meadow.js の onBeforeRender でカメラが DETAIL レイヤーを持つときだけ 1 にし、反射・プローブでは沈めない。見た目の差は小さい。
+- **完了（未コミット）森の影と水面の遠景影**　grove/impostor.js のインポスター（near メッシュ）に影用の深度素材 mats.shadow と userData.castsFar を付け、遠景影マップに森のシルエットを入れる（影の撮影時はカードが太陽を向く）。water/sun.js の surfaceSun（川・田水）にも farShadow を掛ける。reverse で森の縁と林床に陰影が付いた。
+- **完了（未コミット）川石の濡れ帯**　bridge.js の石のシェーダで、濡れ（暗く光沢）の範囲を水位（waterLine）から 1.2〜4cm にノイズで不揃いに限定。従来は 16cm 幅でぼやけていた。
+- scripts/buffers.mjs は負画素数・最小値の座標を出力し、負画素を水色で塗る。scripts/capture.mjs に POST（撮影後に評価する JS）を追加。main.js の window.minase に sunUniforms を公開（撮影時のみ）。
+- 水際の赤い縁：daylight.js の環境光キューブの近接面 .62 で解消済み。低・高とも目視で見えない。
+- 接地影（ground-contact.js）は統合済み。高設定 farmhouse/yard で破綻なし。
+
 ### 最新の状態と次にやること
 
-1. 前回の歩行・影・橋床の修正は9件のテストと低設定の撮影で確認。今回の開始時に高設定 1440×810 で18カット撮影した。画面比較には [目標](quality-bar/README.md) と [前回の確認画像](review/) を使う。
-2. **検証中**　水際の赤い縁は scene.environment を一時的に外すと消える。src/render/daylight.js の環境光用キューブにカーブミラーのオレンジの裏面が写り込んでいる可能性が高い。照明を維持して自己映り込みだけを修正する。scripts/buffers.mjs（新規）で開始位置の HDR 無効画素を検出。低設定 960×540 の座標 (7,397)。原因を追っている。
-3. **統合待ち**　建物の足元の接地影を src/render/ground-contact.js、src/terrain.js、src/main.js に追加。tests/ground.test.js の2件成功。建物側は ctx.footprints に形状を渡す。農家・店・塀・庭の実画面で検証する。
-4. **並行作業中**　村の建物は src/farm/、稲と畦草は src/field/ と src/meadow.js、雲は src/render/cloud*.js と sky.js。担当別のメモがあれば notes/village.md、fields.md、clouds.md を確認。中断後の再開時には各担当の変更が途中である可能性あり。全体ビルドと画像確認を行う。
-5. 次の改善候補は石と泡の質感、足を入れた水たまりの波紋、反射更新、ちらつき対策と描画負荷。実機GPUのFPSと人間による音の評価は未取得。
+0. **第5回の最終確認済み**（2026-12-15）：npm test 15件、build 成功、高設定25枚・低設定19枚すべて終了コード 0、HDR 負画素 0。
+1. 第5回の変更はすべて未コミット（git status で確認。ユーザーの指示がない限り commit / push しない）。比較画像は変更前 test-results/r5-high/（高）・r5-before-low/（低）、変更後 r5-after/（高）・r5-after-low/（低）、最終 r5-final/（高、歩行・入水・水たまり・四方向歩行を含む）。
+2. 旧項目の「水際の赤い縁」「接地影の統合」は解決・確認済み（上記）。並行作業（src/farm/、src/field/、雲）の途中変更は HEAD に入った状態でビルド・撮影に破綻なし。
+3. 次の候補：(a) 橋から見下ろすカットの白い斑点は泡ではなく雲の映り込み（泡の合成を外しても同じ）。調整するなら反射の明るさ側。(b) 森のインポスターは遠景影マップには入ったが、山稜（ridges.js の独自シェーダ）は影を受けない。(c) 歩行中のちらつきは静止画では評価できない。seq: カットか実機で確認。(d) 実機GPUのFPS、人間による音の評価は未取得。
+4. 遠景影マップは初回に一度だけ描く静的なもの。軽トラなど動く物を動かす変更をしたら、far-shadow.js の render を呼び直すこと。
+5. 診断の手順：BUFFERS=hdr（INSPECT_ONLY=1）で負画素数と位置、PRE で素材ごとに識別番号を埋め込む、POST でプローブを再撮影しながら二分探索（スクリプト例は worklog.md 第5回）。
 
 ### 再開コマンド
 

@@ -35,7 +35,10 @@ const fragmentShader = /* glsl */`
   void main() {
     float coverage = smoothstep(-.76, .76, band.x + band.y)
                    - smoothstep(-.76, .76, band.y - band.x);
-    gl_FragColor = vec4(tint, coverage);
+    // Interpolated bands can leave [0,1] on sliver triangles. Alpha above one
+    // makes the blend subtract the background: negative radiance in the HDR
+    // target and in the lighting probe, which then spreads it valley-wide.
+    gl_FragColor = vec4(tint, clamp(coverage, 0., 1.));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     #include <fog_fragment>

@@ -1,6 +1,7 @@
 import { DETAIL, reflecting } from './layers.js'
 import * as T from 'three'
 import { makeSky, sunDirection } from './sky.js'
+import { makeFarShadow } from './far-shadow.js'
 
 export async function daylight(ctx) {
   const { scene, camera, renderer } = ctx
@@ -26,6 +27,7 @@ export async function daylight(ctx) {
   shadow.normalBias = ctx.low ? .017 : .009
   shadow.bias = -.000055
   shadow.intensity = .975
+  const farShadow = makeFarShadow(ctx, sun)
   await clouds.ready
   let lastShadow = -Infinity, lastProbe = -Infinity, initialized = false
   const view = new T.Vector3()
@@ -91,6 +93,7 @@ export async function daylight(ctx) {
         .applyQuaternion(shadow.camera.quaternion)
       sun.position.copy(focus).addScaledVector(sunDirection,66)
       renderer.shadowMap.needsUpdate = true
+      if (!initialized) farShadow.render(sunDirection)
       lastShadow = t
     }
     const visibleMirror = ctx.reflector && mirrorFrustum.setFromProjectionMatrix(cameraVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsObject(ctx.reflector)

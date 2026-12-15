@@ -24,7 +24,7 @@ export async function inspectBuffers(page,dir,shot,keys) {
       c.width=w;c.height=h
       const canvas=c.getContext('2d')
       const pixels=canvas.createImageData(w,h)
-      let invalid=0,peak=0,low=Infinity
+      let invalid=0,peak=0,low=Infinity,negative=0,lowAt=null
       for(let j=0;j<h;j++)for(let i=0;i<w;i++){
         const pixel=4*((h-j-1)*w+i)
         let bad=false
@@ -32,17 +32,18 @@ export async function inspectBuffers(page,dir,shot,keys) {
           const v=decode(data[4*(j*w+i)+k])
           if(!Number.isFinite(v)){bad=true;continue}
           peak=Math.max(peak,v)
-          low=Math.min(low,v)
+          if(v<low){low=v;lowAt=[i,h-j-1]}
+          if(v<0)negative++
           pixels.data[pixel+k]=id==='gi'?128+v*700:Math.sqrt(Math.max(v,0))*202
         }
         if(bad){
           invalid++
           pixels.data.set([255,0,255],pixel)
-        }
+        }else if(id!=='gi'&&[0,1,2].some(k=>decode(data[4*(j*w+i)+k])<0))pixels.data.set([0,255,255],pixel)
         pixels.data[pixel+3]=255
       }
       canvas.putImageData(pixels,0,0)
-      return {url:c.toDataURL(),stats:{invalid,peak,low,w,h}}
+      return {url:c.toDataURL(),stats:{invalid,negative,peak,low,lowAt,w,h}}
     },key)
     console.log(shot,key,JSON.stringify(result.stats))
     await writeFile(resolve(dir,shot+'-'+key+'.png'),Buffer.from(result.url.split(',')[1],'base64'))

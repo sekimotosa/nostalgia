@@ -1,5 +1,6 @@
 import { windGLSL, leafLightGLSL } from './field/glsl.js'
 import { partition, fieldTile } from './render/partition.js'
+import { DETAIL } from './render/layers.js'
 import * as T from 'three'
 import { skylight } from './props/sheen.js'
 import { riceBeds, canopyMaterial, canopyColor } from './field/rice.js'
@@ -137,7 +138,9 @@ function fieldSurface(ctx){
   const canopy=new T.Mesh(g,canopyMaterial(ctx))
   canopy.receiveShadow=true
   canopy.name='稲波'
-  ctx.scene.add(partition(canopy,fieldTile,1.5))
+  const tiles=partition(canopy,fieldTile,1.5), eyePass=canopy.material.userData.eyePass
+  tiles.traverse(m=>{if(m.isMesh)m.onBeforeRender=(r,s,camera)=>{eyePass.value=camera.layers.isEnabled(DETAIL)?1:0}})
+  ctx.scene.add(tiles)
   // The paddy water itself is drawn in the water pass: water/paddy.js.
 }
 

@@ -16,7 +16,7 @@ import { buildProps } from './props/index.js'
 import { buildInsects } from './fauna/air.js'
 import { buildStreamLife } from './fauna/stream.js'
 import { createAudio } from './audio/index.js'
-import { installSunMask } from './render/sunmask.js'
+import { installSunMask, sunUniforms } from './render/sunmask.js'
 
 const query = new URLSearchParams(location.search)
 const capture = query.has('capture')
@@ -107,7 +107,7 @@ async function enter() {
       step(dt){step(dt);return stats()},
       draw(){draw(0,true);return stats()},
       snapshot(){return canvas.toDataURL('image/png')},
-      stats, ctx, light, walk, film
+      stats, ctx, light, walk, film, sunUniforms
     }
     return
   }
