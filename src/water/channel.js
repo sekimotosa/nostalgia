@@ -31,7 +31,35 @@ function obstructed(x,z) {
 // in x, a step along a column is (riverX'(z), 1). World velocity adds the shear.
 const shear=Float32Array.from({length:rows},(_,j)=>{const z=originZ+j*dx;return (riverX(z+.05)-riverX(z-.05))/.1})
 
-export function createChannel() {
+// Save just the populations and foam *before* the final warm-up tick. That
+// tick reconstructs velocity, head and streamlines without storing them in
+// the download. Banks, rocks and the live solver use the same code as in dev.
+const settle=92, froth=260
+export const riverBytes=count*10*Float32Array.BYTES_PER_ELEMENT
+
+function settleChannel(){
+  const flow=createChannel()
+  for(let i=0;i<settle;i++)flow.step()
+  for(let i=1;i<froth;i++){flow.step();flow.surface(tick)}
+  return flow
+}
+
+export function bakeChannel(){
+  const flow=settleChannel()
+  const data=new Float32Array(count*10)
+  data.set(flow.populations)
+  data.set(flow.foam,count*9)
+  return new Uint8Array(data.buffer)
+}
+
+export function warmChannel(checkpoint){
+  const flow=checkpoint ? createChannel(checkpoint) : settleChannel()
+  flow.step()
+  flow.surface(tick)
+  return flow
+}
+
+export function createChannel(checkpoint) {
   let current=new Float32Array(count*9), next=new Float32Array(count*9)
   const dry=new Uint8Array(count), friction=new Float32Array(count)
   // Moving obstacles (a wading child's legs): a porous drag towards the leg's
@@ -62,6 +90,16 @@ export function createChannel() {
       head[k]=1
       for(let q=0;q<9;q++)current[k*9+q]=eq(q,1,0,uz[k])
     }
+  }
+  if(checkpoint){
+    // After 351 swaps, the original array is the scratch buffer. In
+    // particular the dry cells in it have never been overwritten.
+    ;[current,next]=[next,current]
+    const data=new Float32Array(checkpoint)
+    current.set(data.subarray(0,count*9))
+    foam.set(data.subarray(count*9))
+    // Retain the accumulated solver clock exactly (pulse / wake phase).
+    for(let i=1;i<settle+froth;i++)time+=tick
   }
   // Precompute no-slip bounce-back links once. The two ends of the strip are
   // open reservoirs and have their own inlet and outlet boundary conditions.
@@ -213,5 +251,5 @@ export function createChannel() {
     return {u:ux[k]*dx/tick,v:uz[k]*dx/tick,density:head[k],solid:!!dry[k]}
   }
   return {step,encode,surface,encodeSurface,sample,velocity,wade,dry,ux,uz,head,
-    get foam(){return foam}, get time(){return time}}
+    get populations(){return current}, get foam(){return foam}, get time(){return time}}
 }

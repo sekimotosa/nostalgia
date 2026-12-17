@@ -4,6 +4,8 @@ import { OCT, BANDS } from './impostor-bake.js'
 import { cloudMaskGLSL, cloudMaskUniforms } from '../render/clouds.js'
 import { sunDirection } from '../render/sky.js'
 import { hazeGLSL, hazeUniforms } from '../ridges.js'
+import { farShadowGLSL, farShadowDeclGLSL, farShadowUniforms } from '../render/far-shadow.js'
+import { onSun, dayUniforms } from '../render/time-of-day.js'
 
 // Instanced octahedral impostors. Each tree is a vertical card cut into strips
 // that follow the variant's silhouette. Per instance the vertex shader picks
@@ -74,6 +76,9 @@ const vertexShader = /* glsl */ `
     float px=F.y*s*lodInfo.x/max(-view.z,1.);
     vInfo=vec4(clamp(log2(lodInfo.y/px),0.,3.),float(v),iData.z,smoothstep(lodInfo.z,lodInfo.w,length(cameraPosition-base)));
     vYaw=vec2(c,sn);
+    // Inside the fade start the real trees stand in and every fragment would
+    // be dithered away; drop the card before it is rasterised.
+    if(vInfo.w<=0.) gl_Position=vec4(2.,2.,2.,1.);
   }
 `
 
@@ -81,6 +86,8 @@ const fragmentShader = /* glsl */ `
   ${OCT}
   ${cloudMaskGLSL}
   ${hazeGLSL}
+  ${farShadowDeclGLSL}
+  ${farShadowGLSL}
   uniform mat4 projectionMatrix;
   uniform sampler2D tAlbedo, tNormal;
   uniform float views;
@@ -88,6 +95,7 @@ const fragmentShader = /* glsl */ `
   uniform vec4 vRect[NV];
   uniform vec4 vFrame[NV];
   uniform vec4 vCrown[NV];
+  // daySun (the clock's sun, dimmed by the weather) is declared by hazeGLSL.
   uniform vec3 sunDir, sunColor, skyColor, groundColor;
   uniform float sunlightAtEye;
   varying vec3 vLocal;
@@ -137,6 +145,11 @@ const fragmentShader = /* glsl */ `
   float dither(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 
   void main(){
+    // The fade only depends on the instance: dither before the atlas reads.
+    // (With coverage the alpha needs its screen derivative, so it stays below.)
+    #ifndef COVERAGE
+      if(vInfo.w<1.&&dither(gl_FragCoord.xy)>vInfo.w) discard;
+    #endif
     int v=int(vInfo.y+.5);
     vec4 F=vFrame[v];
     vec3 P=vLocal;
@@ -150,10 +163,15 @@ const fragmentShader = /* glsl */ `
     #ifdef COVERAGE
       alpha=clamp((alpha-.5)/max(fwidth(alpha),1e-4)+.5,0.,1.);
       if(alpha<.01) discard;
+      if(vInfo.w<1.&&dither(gl_FragCoord.xy)>vInfo.w) discard;
     #else
       if(alpha<.5) discard;
     #endif
-    if(vInfo.w<1.&&dither(gl_FragCoord.xy)>vInfo.w) discard;
+    #ifdef SHADOW_PASS
+      // Depth only: the silhouette is all the shadow maps keep.
+      gl_FragColor=vec4(1.);
+      return;
+    #endif
     float k=max(accA.a,1e-4);
     vec3 albedo=accA.rgb/k*vInfo.z;
     vec3 nl=normalize(accN.xyz+vec3(0.,.02*k,0.));
@@ -174,7 +192,12 @@ const fragmentShader = /* glsl */ `
     float ndl=dot(n,sunDir);
     vec3 diffuse=vec3(.15+.85*max(ndl,0.))+vec3(1.18,.98,.58)*max(-ndl,0.)*.53;
     float mask=cloudMask(world);
-    vec3 direct=sunColor*diffuse*mix(.1,1.,self*ao)*mask;
+    // Other crowns and the ridges. Stepped toward the sun past the crown's own
+    // depth in the map; the crown's self shade is the term above.
+    #ifndef SHADOW_PASS
+    mask*=farShadow(world+sunDir*(2.5+cr.y*vCamL.w),vec3(0.));
+    #endif
+    vec3 direct=sunColor*daySun*diffuse*mix(.1,1.,self*ao)*mask;
     vec3 ambient=mix(groundColor,skyColor,.5+.5*n.y)*(.2+.8*ao*ao);
     vec3 c=albedo*(direct+ambient);
     vec3 viewpoint=world-cameraPosition;
@@ -209,12 +232,18 @@ export function impostorMaterials(ctx, atlas, { coverage }) {
     vCrown: { value: pad(atlas.variants, v => new T.Vector4(v.crown[0], Math.max(.6, v.crown[1]), Math.max(.6, v.crown[2]), 0)) },
     vBand: { value: bands },
     lodInfo: { value: new T.Vector4(540, atlas.variants[0].px[1], 0, 0) },
-    sunDir: { value: sunDirection }, sunColor: { value: sun },
+    daySun: dayUniforms.daySun, sunDir: { value: sunDirection }, sunColor: { value: sun },
     skyColor: { value: new T.Color(0xc8ddff).multiplyScalar(.79 * 1.39 / Math.PI) },
     groundColor: { value: new T.Color(0xc6a978).multiplyScalar(.79 * 1.39 / Math.PI) },
     sunlightAtEye: ctx.sunlight,
-    ...cloudMaskUniforms, ...hazeUniforms(ctx.scene)
+    ...cloudMaskUniforms, ...hazeUniforms(ctx.scene), ...farShadowUniforms
   }
+  // The clock tints the sun and the sky light (render/time-of-day.js).
+  const base = { sky: uniforms.skyColor.value.clone(), ground: uniforms.groundColor.value.clone() }
+  onSun(d => {
+    uniforms.skyColor.value.copy(base.sky).multiply(d.skyTint)
+    uniforms.groundColor.value.copy(base.ground).multiplyScalar(d.ground)
+  })
   const make = defines => new T.ShaderMaterial({
     uniforms, vertexShader, fragmentShader,
     defines: { NV: nv, ...defines, ...(coverage ? { COVERAGE: 1 } : {}) },
@@ -222,7 +251,7 @@ export function impostorMaterials(ctx, atlas, { coverage }) {
   })
   // Silhouette from the sun for the wide static shadow map (render/far-shadow.js).
   // In that pass cameraPosition is the light's, so each card turns to the sun.
-  const shadow = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { NV: nv, PARALLAX: 1 }, side: T.DoubleSide })
+  const shadow = new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader, defines: { NV: nv, PARALLAX: 1, SHADOW_PASS: 1 }, side: T.DoubleSide })
   return {
     uniforms, shadow,
     near: make({ PARALLAX: 1, DEPTH_OFFSET: 1 }),
@@ -294,6 +323,7 @@ export function impostorField(ctx, atlas, trees, { coverage = false, fade = [0, 
     near.layers.set(DETAIL)
     near.customDepthMaterial = mats.shadow
     near.userData.castsFar = true
+    near.userData.castsWide = true
     far.layers.set(REFLECTION)
     chunks.push({ near, far, box, ring, count: list.length })
   }

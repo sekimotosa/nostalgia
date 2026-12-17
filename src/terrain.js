@@ -32,6 +32,10 @@ function geometry(low) {
   const zs=axis([-151,2.6,-68,.49,-28,.23,-6,detail,4,.116,26,.32,45,.52,68,2.6,152])
   const cols=xs.length, rows=zs.length, n=cols*rows
   const verts=new Float32Array(n*3), roads=new Float32Array(n*4), soil=new Float32Array(n*4)
+  // Depth of the mud below each puddle's water plane (negative = above it).
+  // The ground is linear between vertices and the plane is flat, so this
+  // interpolates to the exact per-pixel depth the water sheet sees.
+  const pools=new Float32Array(n).fill(-1)
 
   for(let j=0;j<rows;j++){
     const z=zs[j], track=pathX(z), xRiver=riverX(z), radius=riverRadius(z)
@@ -51,6 +55,10 @@ function geometry(low) {
       for(const puddle of puddles) {
         if(Math.abs(puddle[1]-z)<2 && Math.abs(puddle[0]-x)<1.82) {
           wet=Math.max(wet,smooth(1.86,.71,puddleDistance(x,z,puddle)))
+        }
+        // The water sheet spans 1.31 radii; a margin keeps whole cells exact.
+        if(Math.abs(puddle[0]-x)<puddle[2]*1.31+.4 && Math.abs(puddle[1]-z)<puddle[3]*1.31+.4) {
+          pools[ix]=Math.max(pools[ix],puddle[4]-y)
         }
       }
       roads[q]=road
@@ -75,6 +83,7 @@ function geometry(low) {
   geo.setAttribute('position',new T.BufferAttribute(verts,3))
   geo.setAttribute('roadData',new T.BufferAttribute(roads,4))
   geo.setAttribute('soilData',new T.BufferAttribute(soil,4))
+  geo.setAttribute('poolData',new T.BufferAttribute(pools,1))
   geo.computeVertexNormals()
   return {geo,xs,zs}
 }
@@ -83,12 +92,13 @@ const varyings=/*glsl*/`
   varying vec2 groundUv;
   varying vec4 roads;
   varying vec4 soil;
+  varying float pool;
 `
 const functions=/*glsl*/`
   uniform sampler2D groundShade;
   uniform sampler2D surfaceAtlas;
   uniform sampler2D grain;
-  uniform float elapsed;
+  uniform float elapsed, rainfall;
   vec3 surface(vec2 coord, vec2 quadrant) {
     vec2 p=abs(fract(.5*coord)*2.-1.);
     vec2 uv=quadrant+(.004+p*.492);
@@ -139,11 +149,13 @@ const albedo=/*glsl*/`
     base*=mix(vec3(1.),vec3(.6,.884,.746)*(.89+.86*rays),soil.a);
   }
   float contact=texture2D(groundShade,p/${groundSpan.toFixed(1)}+.5).r;
-  diffuseColor.rgb*=base*(1.-contact*.2);
   // Dusty, sun-baked earth is fully matte; damp mud around the puddles turns
   // glossy quickly, so the sky smears across it in long broken streaks.
+  float shower=rainfall*(1.-wet)*(.8+.2*micro.z);
+  base*=1.-.31*shower;
+  diffuseColor.rgb*=base*(1.-contact*.2);
   float damp=smoothstep(.15,.85,wet);
-  float rough=clamp(1.-.84*damp-.1*asphalt+.06*micro.z-.25*damp*(micro.w-.5),.07,1.);
+  float rough=clamp(1.-.84*damp-.48*shower*(1.-damp)-.1*asphalt+.06*micro.z-.25*damp*(micro.w-.5),.07,1.);
   float relief=dot(base,vec3(.24,.63,.13));
 `
 
@@ -158,16 +170,23 @@ export async function addGround(ctx) {
   material.onBeforeCompile=shader=>{
     shade ??= groundContact(ctx)
     Object.assign(shader.uniforms,{
-      groundShade:{value:shade},grain:{value:ctx.noiseTexture},surfaceAtlas:{value:tex},elapsed:ctx.time
+      rainfall:ctx.weather?.rain??{value:0},groundShade:{value:shade},grain:{value:ctx.noiseTexture},surfaceAtlas:{value:tex},elapsed:ctx.time
     })
-    shader.vertexShader=varyings+'attribute vec4 roadData;attribute vec4 soilData;\n'+shader.vertexShader
+    shader.vertexShader=varyings+'attribute vec4 roadData;attribute vec4 soilData;attribute float poolData;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-        groundUv=position.xz;roads=roadData;soil=soilData;`)
+        groundUv=position.xz;roads=roadData;soil=soilData;pool=poolData;`)
     shader.fragmentShader=varyings+functions+shader.fragmentShader
       .replace('#include <map_fragment>',albedo)
       .replace('#include <aomap_fragment>',`#include <aomap_fragment>
         reflectedLight.indirectDiffuse*=1.-contact;
-        reflectedLight.indirectSpecular*=1.-.76*contact;`)
+        reflectedLight.indirectSpecular*=1.-.76*contact;
+        // Under a puddle the mud meets water, not air, and their refractive
+        // indices are close: its own mirror nearly vanishes. The water sheet
+        // already reflects the sky; left glossy, the drowned mud mirrors the
+        // probe (street lamps included) through it, a second, golden image.
+        float drowned=.94*smoothstep(0.,.004,pool);
+        reflectedLight.indirectSpecular*=1.-drowned;
+        reflectedLight.directSpecular*=1.-drowned;`)
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=rough;')
       .replace('#include <normal_fragment_maps>',/*glsl*/`
         vec3 a=dFdx(-vViewPosition), b=dFdy(-vViewPosition);

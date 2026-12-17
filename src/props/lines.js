@@ -9,13 +9,23 @@ const main = [-0.82, -0.39, 0.79], lower = [-0.86, -0.53];
 function trunk(b, s, h, rng, detail) {
   const phase = rng() * TAU;
   const radius = 0.144 + rng() * 0.012;
-  const bark = surface(detail ? 20 : 10, detail ? 22 : 7, (u, v) => {
+  const bark = surface(detail ? 36 : 18, detail ? 22 : 7, (u, v) => {
     const a = TAU * u + phase;
     const r = (radius - v * 0.054) * (1 + 0.026 * Math.cos(5 * a + v * 3) + 0.018 * Math.cos(7 * a - v * 6));
     return [Math.sin(a) * r, (h + 0.28) * v - 0.28, Math.cos(a) * r, u, v];
   });
+  // The texture wraps once; share lighting across the two seam vertices.
+  const normals = bark.attributes.normal, cols = detail ? 36 : 18;
+  for (let i = 0; i < normals.count; i += cols + 1) {
+    const j = i + cols;
+    const x = normals.getX(i) + normals.getX(j);
+    const y = normals.getY(i) + normals.getY(j);
+    const z = normals.getZ(i) + normals.getZ(j);
+    const length = Math.hypot(x, y, z);
+    for (const k of [i, j]) normals.setXYZ(k, x / length, y / length, z / length);
+  }
   b.add(s.cedar, 0x947c68, bark);
-  b.cylinder(s.timber, 0x5b4532, [0, h - 0.012, 0], radius - 0.054, 0.028);
+  b.cylinder(s.timber, 0x5b4532, [0, h - 0.012, 0], radius - 0.054, 0.028, undefined, cols);
   if (!detail) return;
 
   // Bolted climbing pegs alternate sides. The steel bands leave the old tar
@@ -27,7 +37,12 @@ function trunk(b, s, h, rng, detail) {
   }
   for (const y of [1.36, 1.57, h - 3.1, h - 1.45, h - 0.47]) {
     const r = radius - (y + 0.28) / (h + 0.28) * 0.054;
-    b.cylinder(s.steel, y < 2 ? 0x74675d : 0x655c54, [0, y, 0], r + 0.006, y < 2 ? 0.023 : 0.033, undefined, 20);
+    b.cylinder(s.steel, y < 2 ? 0x74675d : 0x655c54, [0, y, 0], r + 0.006, y < 2 ? 0.023 : 0.033, undefined, cols);
+    if (y < 2) {
+      // Folded steel strap ends and the rusting bolt on the road side.
+      b.box(s.lead, iron, [-r - 0.016, y, 0], [0.034, 0.023, 0.014], 0.003);
+      b.cylinder(s.steel, 0x816045, [-r - 0.022, y, 0], 0.009, 0.027, horizontal, 6);
+    }
   }
   return radius;
 }
@@ -60,13 +75,13 @@ function porcelain(b, s, x, y, z, scale, detail) {
     [0.042, 0.092], [0.067, 0.102], [0.066, 0.115], [0.039, 0.132],
     [0.031, 0.155], [0.048, 0.165], [0.04, 0.18], [0.008, 0.185],
   ].map(([r, h]) => [r * scale, h * scale]);
-  b.lathe(s.porcelain, 0xe0decf, [x, y, z], profile, undefined, 9);
+  b.lathe(s.porcelain, 0xe0decf, [x, y, z], profile, undefined, 16);
 }
 
 function arm(b, s, h, detail) {
   // Uneven spacing leaves room for the shaft and the climbing side.
-  b.box(s.timber, 0x726052, [0, h - 0.47, 0.136], [1.97, 0.112, 0.096]);
-  b.box(s.timber, 0x746451, [-0.407, h - 1.31, 0.143], [1.235, 0.089, 0.083]);
+  b.box(s.timber, 0x726052, [0, h - 0.47, 0.136], [1.97, 0.112, 0.096], detail ? 0.012 : 0);
+  b.box(s.timber, 0x746451, [-0.407, h - 1.31, 0.143], [1.235, 0.089, 0.083], detail ? 0.009 : 0);
   for (const x of main) porcelain(b, s, x, h - 0.414, 0.136, 1, detail);
   for (const x of lower) porcelain(b, s, x, h - 1.265, 0.143, 0.77, detail);
   for (const d of sides) {
@@ -95,10 +110,10 @@ function transformer(b, s, h) {
     b.cylinder(s.steel, iron, [0, y + dy, 0], 0.124, 0.06, undefined, 15);
   }
   b.at([0.47, y, 0], [0, 0, 0], () => {
-    b.cylinder(s.paint, 0x827f74, [0, 0, 0], 0.22, 0.654, undefined, 18);
-    b.cylinder(s.steel, zinc, [0, 0.34, 0], 0.242, 0.044, undefined, 18);
+    b.cylinder(s.paint, 0x827f74, [0, 0, 0], 0.22, 0.654, undefined, 32);
+    b.cylinder(s.steel, zinc, [0, 0.34, 0], 0.242, 0.044, undefined, 32);
     for (const dy of [-0.317, 0.25, 0.303]) {
-      b.ring(s.lead, iron, [0, dy, 0], 0.221, 0.014, horizontal, 18);
+      b.ring(s.lead, iron, [0, dy, 0], 0.221, 0.014, horizontal, 32);
     }
     for (let i = 0; i < 11; i++) {
       const a = (i / 11 - 0.5) * 3.4 + 1.41;
@@ -154,6 +169,8 @@ export function buildLines(ctx, s) {
       arm(b, s, h, detail);
       if (z === -6) transformer(b, s, h);
       if (z === -6 || z === 35) streetLight(b, s, h - 3.78);
+      // The bulb under the shade, for the dusk lamps (render/lamps.js).
+      if (z === -6 || z === 35) (ctx.lampSpots ??= []).push({ kind: 'street', position: [x - 1.08, y + h - 3.78 - 0.085, z] });
       b.at([0, 1.466, 0], [0, -0.9 + rng() * 0.24, 0], () => {
         b.box(s.lead, 0x866e55, [0, 0, 0.151], [0.139, 0.169, 0.014]);
         b.panel(s.label.pole[id], [0, 0, 0.159], [0.136, 0.165]);

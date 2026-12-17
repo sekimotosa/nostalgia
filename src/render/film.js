@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { sunDirection } from './sky.js'
+import { onSun } from './time-of-day.js'
+import { summerGLSL, summerFactors, summerEnabled, makeSummerUniforms, makeDust } from './summer.js'
 
 // All scene, reflection, bounce and meter passes operate on linear radiance.
 // Presentation is the only pass which compresses highlights and encodes to sRGB.
@@ -83,11 +85,12 @@ const adapt = /*glsl*/`
   uniform sampler2D lightMeter;
   uniform sampler2D history;
   uniform float delta;
+  uniform float exposureCeiling;
   void main(){
     vec2 measured=textureLod(lightMeter,vec2(.5),5.).rg;
     float average=exp(measured.r/measured.g);
     float old=texture2D(history,vec2(.5)).r;
-    float goal=clamp(1.06*pow(.26/max(.013,average),.5),.66,2.2);
+    float goal=clamp(1.06*pow(.26/max(.004,average),.5),.66,exposureCeiling);
     float speed=old<goal?1.9:3.1;
     float exposure=delta<0.?goal:mix(old,goal,1.-exp(-max(0.,delta)*speed));
     gl_FragColor=vec4(exposure,average,0.,1.);
@@ -115,7 +118,7 @@ const bloom = /*glsl*/`
 // the light: air between subject and lens, lens (distortion, lateral colour,
 // corner softness, veiling glare, vignette), emulsion (halation, H&D curve,
 // dye layer crosstalk, grain), then the print grade and sRGB.
-const finish = /*glsl*/`
+const finish = () => /*glsl*/`
   uniform sampler2D indirect;
   uniform sampler2D exposure;
   uniform sampler2D bright;
@@ -164,6 +167,22 @@ const finish = /*glsl*/`
     vec3 g=shared*vec3(.8)+layers*vec3(.5,.42,.72);
     return g*sqrt(fine)*1.6;
   }
+  // A mip level of the highlights read through a cubic B-spline (four
+  // bilinear taps). Bilinear magnification draws the level's texel grid: at
+  // dusk the halation around a small, very bright lamp showed as a square.
+  vec3 spline(vec2 uv, int level) {
+    vec2 size=vec2(textureSize(bright,level));
+    vec2 p=uv*size-.5, f=fract(p);
+    p-=f;
+    vec2 f2=f*f, f3=f2*f;
+    vec2 w0=(1.-3.*f+3.*f2-f3)/6., w1=(4.-6.*f2+3.*f3)/6., w2=(1.+3.*f+3.*f2-3.*f3)/6., w3=f3/6.;
+    vec2 s0=w0+w1, s1=w2+w3;
+    vec2 a=(p-.5+w1/s0)/size, b=(p+1.5+w3/s1)/size;
+    float lod=float(level);
+    return s0.y*(s0.x*textureLod(bright,a,lod).rgb+s1.x*textureLod(bright,vec2(b.x,a.y),lod).rgb)
+      +s1.y*(s0.x*textureLod(bright,vec2(a.x,b.y),lod).rgb+s1.x*textureLod(bright,b,lod).rgb);
+  }
+  ${summerGLSL}
   float shadow0(float l){ return 1.-smoothstep(.0,.06,l); }
   vec3 filteredGI(vec2 uv, float depth) {
     if(depth>54.) return vec3(0.);
@@ -212,13 +231,15 @@ const finish = /*glsl*/`
     vec2 uv=.5+.5*p*(1.+.034*r2)/1.034;
     float edge2=smoothstep(.22,1.,r2);
     edge2*=edge2;
-    vec3 c=sampleScene(uv,edge2);
     float depth=linearDepth(uv);
+    vec3 ray=normalize(vec3((uv*2.-1.)*focal,-1.));
+    vec3 rayWorld=viewToWorld*ray;
+    // Heat shimmer: the image of the hot distance only (render/summer.js).
+    vec3 c=sampleScene(heatShimmer(uv,depth,rayWorld),edge2);
     c+=filteredGI(uv,depth);
 
     // Summer air between the lens and the subject: humid haze scatters warm
     // light forwards around the sun and lifts the distance towards blue-grey.
-    vec3 ray=normalize(vec3((uv*2.-1.)*focal,-1.));
     float mu=dot(ray,sunView);
     float sky=step(FAR_SKY,depth);
     float air=(1.-exp(-depth/HAZE_DISTANCE))*(1.-sky);
@@ -233,9 +254,12 @@ const finish = /*glsl*/`
     // the white of the clouds.
     float blueness=clamp((c.b-c.r)/max(c.b,1e-4)*1.6-.25,0.,1.)*sky;
     c=mix(c,mix(vec3(luma(c)),c,1.18)*.78,blueness);
+    c=summerSky(c,sky,rayWorld);
 
-    vec3 glow=textureLod(bright,uv,1.4).rgb*.4+textureLod(bright,uv,3.8).rgb*.45+textureLod(bright,uv,5.3).rgb*.15;
-    c+=glow*vec3(.04,.037,.033);
+    vec3 soft=spline(uv,1);
+    vec3 glow=soft*.4+textureLod(bright,uv,3.8).rgb*.45+textureLod(bright,uv,5.3).rgb*.15;
+    // A clear summer day blooms a little more, and warmer.
+    c+=glow*(vec3(.04,.037,.033)+summerDay*vec3(.05,.04,.02));
     // Veiling glare: stray light inside an uncoated-ish lens lifts the frame
     // most when looking towards the sun.
     float e=texture2D(exposure,vec2(.5)).r;
@@ -247,7 +271,7 @@ const finish = /*glsl*/`
     vec3 x=c*(e*ev);
 
     // Halation: bright light scatters off the film base back into the red layer.
-    vec3 halo=textureLod(bright,uv,.6).rgb*.55+textureLod(bright,uv,1.7).rgb*.45;
+    vec3 halo=textureLod(bright,uv,.6).rgb*.55+soft*.45;
     x+=halo*(e*ev)*vec3(.115,.032,.008);
 
     vec3 y=negative(x);
@@ -260,6 +284,7 @@ const finish = /*glsl*/`
     float leafy=smoothstep(.0,.12,y.g-max(y.r,y.b))*(1.-shadow0(lum));
     y.r+=(y.g-y.r)*.16*leafy;
     y=mix(y,vec3(luma(y)),.05*leafy);
+    y=summerPrint(y,leafy);
     // Colour negative print grade: warm cream highlights, slightly cool shadows.
     float shadow=1.-smoothstep(.0,.16,lum);
     float light=smoothstep(.22,.95,lum);
@@ -303,8 +328,22 @@ export function createFilm(ctx) {
     focal: { value: new T.Vector2() }, clock: time,
     sunlight: ctx.sunlight, sunView: { value: new T.Vector3() }, aspect: { value: 1 },
     // Inscattered radiance of hazy summer air (linear, before exposure).
-    hazeColor: { value: new T.Color(.31,.36,.43) }
+    hazeColor: { value: new T.Color(.31,.36,.43) },
+    // The meter opens up further after sunset (a slower shutter at dusk).
+    exposureCeiling: { value: 2.2 },
+    ...makeSummerUniforms()
   }
+  // 夏の表現 (render/summer.js): grade, heat shimmer and dust, weighted by the
+  // weather and the sun every frame. ?summer=0 or film.summer.enabled=false.
+  const dust = makeDust(ctx)
+  // heatScale: a tuning/inspection multiplier for the shimmer (captures).
+  const summer = { enabled: summerEnabled(), dust, heatScale: 1, factors: summerFactors({ enabled: false }) }
+  // The air's own glow dims and warms with the sun (render/time-of-day.js).
+  const haze = uniforms.hazeColor.value.clone()
+  onSun(day => {
+    uniforms.hazeColor.value.copy(haze).multiply(day.hazeTint)
+    uniforms.exposureCeiling.value = 2.2 + 1.6 * day.dusk
+  })
   const screen = new T.OrthographicCamera(-1,1,1,-1,0,1)
   const pass = fragmentShader => {
     const material = new T.ShaderMaterial({
@@ -320,7 +359,7 @@ export function createFilm(ctx) {
   }
   const copyPass = pass('void main(){gl_FragColor=texture2D(frame,uvScreen);}')
   const lightPass = pass(gather), meterPass = pass(meter), adaptPass = pass(adapt)
-  const bloomPass = pass(bloom), finishPass = pass(finish)
+  const bloomPass = pass(bloom), finishPass = pass(finish())
   let initialized = false, which = 0
   const resize = (w,h) => {
     hdr.setSize(w,h)
@@ -335,6 +374,14 @@ export function createFilm(ctx) {
     uniforms.focal.value.set(1/m[0],1/m[5])
     uniforms.aspect.value = m[5]/m[0]
     uniforms.frame.value = hdr.texture
+    const weather = ctx.weather
+    const f = summer.factors = summerFactors({ enabled: summer.enabled, sunY: sunDirection.y, sunlight: ctx.sunlight.value,
+      overcast: weather?.overcast, rain: weather?.rain, wind: weather?.wind })
+    uniforms.summerDay.value = f.day
+    uniforms.summerHeat.value = f.heat * summer.heatScale
+    uniforms.summerGolden.value = f.golden
+    uniforms.viewToWorld.value.setFromMatrix4(camera.matrixWorld)
+    dust.update({ camera, time: time.value, weight: f.dust, breeze: f.breeze, height: 1 / uniforms.pixel.value.y })
     const visible = ctx.water?.prepare()
     ctx.markPass("reflections")
     renderer.setRenderTarget(hdr)
@@ -358,5 +405,5 @@ export function createFilm(ctx) {
     finishPass(null)
     ctx.markPass("waterAndFilm")
   }
-  return { resize, draw, hdr, indirect, get composite(){return uniforms.frame.value===hdr.texture?hdr:water}, get meter() { return history[1-which] } }
+  return { resize, draw, hdr, indirect, summer, get composite(){return uniforms.frame.value===hdr.texture?hdr:water}, get meter() { return history[1-which] } }
 }

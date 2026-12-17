@@ -71,6 +71,7 @@ function windMaterial(ctx) {
   mat.onBeforeCompile=shader=>{
     shader.uniforms.summer=ctx.time
     shader.uniforms.windNoise={value:ctx.noiseTexture}
+    shader.uniforms.squall=ctx.weather?.wind??{value:0}
     shader.vertexShader=windGLSL+/*glsl*/`
       attribute vec3 farShape;
       attribute vec4 root;

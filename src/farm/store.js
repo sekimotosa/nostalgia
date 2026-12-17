@@ -171,12 +171,28 @@ function counter(f) {
   for (const x of [-0.544,0.544]) for (const z of [-0.253,0.253]) {
     box.box('paint',0x63543d,x,0.114,z,0.054,0.236,0.051)
   }
-  box.box('paint',0xd4d4bf,0,0.524,0,1.265,0.636,0.617)
-  box.box('paint',0x9a392d,0,0.201,0,1.271,0.061,0.632)
-  box.box('paint',0xc94030,0,0.84,0,1.292,0.064,0.637)
-  box.box('pane',0x678087,0,0.876,0,1.202,0.019,0.567)
-  box.box('paint',0xaaa395,0,0.906,0,0.045,0.042,0.568)
-  for (const dx of [-0.109,0.109]) box.box('paint',0x655847,dx,0.912,0.183,0.022,0.049,0.101)
+  // Pressed enamel body, a recessed plinth, rubber gasket, and overlapping
+  // sliding panes with Bakelite pulls. Two tracks sit at different heights.
+  box.rounded('paint',0xd4d4bf,0,0.524,0,1.265,0.636,0.617,0.047,3)
+  box.rounded('paint',0x9a392d,0,0.201,0,1.271,0.061,0.632,0.028,2)
+  box.rounded('paint',0xc94030,0,0.84,0,1.292,0.071,0.645,0.032,3)
+  box.rounded('paint',0x453e36,0,0.876,0,1.204,0.013,0.562,0.006)
+  for (const side of [-1,1]) {
+    const x = side*0.293, y = 0.889 + side*0.006
+    box.rounded('pane',0x678087,x,y,0,0.587,0.011,0.526,0.004)
+    for (const z of [-0.267,0.267]) {
+      box.rounded('paint',0xaaa395,x,0.893,z,0.591,0.031,0.018,0.007)
+    }
+    box.rounded('paint',0xaaa395,x-side*0.286,y+0.006,0,0.018,0.027,0.535,0.006)
+    for (const z of [0.091,0.181]) box.box('paint',0x635343,side*0.079,y+0.015,z,0.022,0.025,0.016)
+    box.rounded('paint',0x553d2a,side*0.079,y+0.032,0.136,0.027,0.019,0.118,0.009)
+    // Side grille. The upper edge of each stamped slot catches the sky.
+    for (let i=0;i<6;i++) {
+      const cy=0.312+i*0.026
+      box.box('paint',0x514c41,side*0.633,cy,0,0.003,0.012,0.335)
+      box.box('paint',0xb7b6a5,side*0.636,cy+0.007,0,0.009,0.006,0.337)
+    }
+  }
   box.sign('popsicle',0,0.539,0.312,0.994,0.457)
   // A shallow row of shelves read through the glass. Their backs are shaded to
   // avoid an unnaturally bright shop interior at midday.
@@ -231,8 +247,8 @@ function compressor(f) {
   unit.block(0,0,0.812,0.359)
   unit.footprint(0,0,.812,.359,.54,.23)
   for (const x of [-0.247,0.247]) unit.box('block',0xb1ab9e,x,0.047,0,0.103,0.131,0.458)
-  unit.box('paint',0xc7c2a7,0,0.421,0,0.807,0.604,0.339)
-  unit.box('paint',0x9b9782,0,0.719,0,0.825,0.038,0.358)
+  unit.rounded('paint',0xc7c2a7,0,0.421,0,0.807,0.604,0.339,0.032,2)
+  unit.rounded('paint',0x9b9782,0,0.719,0,0.825,0.038,0.358,0.014,2)
   unit.box('paint',0x817255,0.284,0.574,0.173,0.121,0.048,0.014)
   unit.rod('paint',0x3c3e37,[-0.091,0.415,0.169],[-0.091,0.415,0.179],0.237,0.237,24)
   for (const a of [0,1,2]) {
@@ -254,6 +270,8 @@ export function addStore(root, detail) {
   const front = f.frame(0,D)
   roof(front.frame(0,-.738),8.836,4.56,2.475,true)
   facade(front)
+  // A fluorescent tube under the shop's eave, lit at dusk (render/lamps.js).
+  ;(f.ctx.lampSpots ??= []).push({ kind: 'shop', position: front.world(0, 2.62, 0.62) })
   balcony(front)
   const d = detail.frame(cx,cz+D)
   counter(d)

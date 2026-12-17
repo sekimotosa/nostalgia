@@ -1,15 +1,72 @@
 import { CELL, SHAPES } from './cloud-shapes.js'
 import { MAX_CLOUDS, SIGMA } from './cloud-field.js'
+import { SKY_LUT_GLSL } from './time-of-day.js'
 
 // Clear-sky radiance without the sun disk; shared by the dome and cloud haze.
+// The gradient was tuned at 13:00; the clock tints it per direction from a
+// physical sky (render/time-of-day.js, sky-model.js): exactly 1 at 13:00,
+// toward dusk orange by the sun, pink and violet opposite, deep blue above.
 export const skyGLSL = /*glsl*/`
+  uniform vec3 daySun;
+  uniform vec4 daySky;
+  uniform vec3 dayCloud;
+  ${SKY_LUT_GLSL}
   vec3 skyColor(vec3 r, vec3 sun) {
     float h=max(0.,r.y);
     float mu=max(0.,dot(r,sun));
     vec3 sky=mix(vec3(.027,.162,.514),vec3(.78,1.06,1.41),exp(-h*5.55));
     sky+=vec3(.013,.056,.083)*(1.-h);
-    sky+=vec3(.29,.258,.23)*pow(mu,9.)+vec3(2.7,2.12,1.48)*pow(mu,144.);
+    vec3 tint, glow;
+    skyTint(r,tint,glow);
+    sky=sky*tint+glow;
+    sky+=(vec3(.29,.258,.23)*pow(mu,9.)+vec3(2.7,2.12,1.48)*pow(mu,144.))*daySun;
     return sky;
+  }
+`
+
+// Weather (render/weather.js): a grey deck at DECK metres that veils the blue
+// for 曇り and closes for 雨. Its texture is the cumulus tile noise projected
+// onto the deck plane, drifting with the cloud wind (faster in a strong wind);
+// far off it averages out to an even grey, as a real overcast does toward the
+// horizon. deckAt(rd) gives (thickness 0..1, opacity 0..1); the dome, the cloud
+// haze and every reflection (which march clouds() inline) share it.
+// Needs cloudNoise, cloudClock, cloudWind, cloudSun and skyGLSL's day uniforms.
+export const deckGLSL = /*glsl*/`
+  uniform float weatherOvercast, weatherRain, weatherWind;
+  const float DECK=2600.;
+  vec2 deckAt(vec3 rd){
+    float y=max(rd.y,.03);
+    float dist=DECK/y;
+    vec2 p=rd.xz*dist+cloudWind.xz*cloudClock*(7.+16.*weatherWind);
+    float slow=cloudClock*(.0004+.0012*weatherWind);
+    float n=texture(cloudNoise,vec3(p*(1./6400.),.17+slow)).r*.6
+      +texture(cloudNoise,vec3(p*(1./2300.)+.31,.61+slow*1.7)).g*.28
+      +texture(cloudNoise,vec3(p*(1./760.)+.73,.43)).b*.12;
+    // The projection squeezes toward the horizon; there the deck is a smooth grey.
+    n=mix(.5,n,exp(-dist*(1./22000.)));
+    float o=weatherOvercast;
+    // 曇り: lumpy stratocumulus with thin breaks; 雨: a closed, smoother slate deck.
+    float thick=clamp((n-.5)*mix(4.2,1.7,weatherRain)+o*1.3-.4,0.,1.);
+    float alpha=clamp(o*1.45,0.,1.)*mix(.42,1.,smoothstep(0.,1.,thick));
+    // Low down the eye looks through miles of it.
+    alpha=mix(alpha,clamp(o*1.6,0.,1.),smoothstep(.3,0.,rd.y));
+    return vec2(thick,alpha);
+  }
+  vec3 deckColor(vec3 rd, vec2 deck){
+    float mu=max(0.,dot(rd,cloudSun));
+    // Lit from above and through: thick cells are darker underneath. Rain
+    // lowers and thickens it into slate.
+    vec3 base=vec3(.74,.78,.83)*mix(1.18,.56,deck.x)*mix(1.,.6,weatherRain);
+    // A brighter band low in the sky, where the deck is seen edge-on.
+    base*=mix(1.1,1.,smoothstep(0.,.35,rd.y));
+    // The sun as a pale patch where the deck thins (薄日).
+    vec3 sun=vec3(1.,.95,.86)*dayCloud*(1.-deck.x)*(1.-.75*weatherRain)*(.35*pow(mu,5.)+.9*pow(mu,48.));
+    return (base+sun)*daySky.rgb;
+  }
+  vec3 weatherSky(vec3 sky, vec3 rd){
+    if(weatherOvercast<.002) return sky;
+    vec2 deck=deckAt(rd);
+    return mix(sky,deckColor(rd,deck),deck.y);
   }
 `
 
@@ -37,6 +94,7 @@ export const cloudGLSL = /*glsl*/`
   uniform vec3 cloudWind;
   const float CELLS=${CELL}.;
   const float SIGMA=${SIGMA};
+  ${deckGLSL}
   struct Cloud { vec3 o; vec3 d; vec3 sun; vec3 size; vec3 inv; float vox; float shape; float bias; vec3 seed; float tower; vec2 wind; };
 
   float shapeField(vec3 u, float shape){
@@ -60,7 +118,8 @@ export const cloudGLSL = /*glsl*/`
     c.inv=1./vec3(2.*B.x,B.y,2.*abs(B.z));
     c.vox=B.w;
     c.shape=floor(C.w);
-    c.bias=C.z;
+    // Under rain the low cumulus swell into ragged, heavier scud.
+    c.bias=C.z+weatherRain*3.;
     c.seed=fract(C.w)*vec3(61.,37.,53.);
     vec3 lo=vec3(-c.size.x,0.,-c.size.z), hi=vec3(c.size.x,c.size.y,c.size.z);
     vec3 inv=1./c.d;
@@ -155,9 +214,11 @@ export const cloudGLSL = /*glsl*/`
       float open=exp(-max(d,0.)*.07)*sky*(.6+.4*h);
       vec2 scatter=sunScatter(sunDepth(c,p),mu);
       float wrap=mix(.55,.2+.9*(.5+.5*dot(N,c.sun)),near)*(1.-.4*above);
-      vec3 sunlit=vec3(1.,.95,.87)*CLOUD_SUN*(scatter.x+scatter.y*wrap);
+      vec3 sunlit=vec3(1.,.95,.87)*dayCloud*CLOUD_SUN*(scatter.x+scatter.y*wrap)*(1.-.88*weatherOvercast);
       // Sunlit fields and paddies light the base from below: blue-grey, not charcoal.
-      vec3 amb=mix(vec3(.34,.4,.5),vec3(.6,.72,1.),h)*open*CLOUD_AMB+vec3(.22,.21,.17)*(1.-h)*mix(.5,.5-.5*N.y,near);
+      // Under the deck the light from above is grey, and the ground below is dull.
+      vec3 skyAbove=mix(mix(vec3(.34,.4,.5),vec3(.6,.72,1.),h),mix(vec3(.4,.42,.45),vec3(.62,.65,.7),h)*mix(1.,.55,weatherRain),weatherOvercast);
+      vec3 amb=(skyAbove*open*CLOUD_AMB*(1.-.25*weatherOvercast)+vec3(.22,.21,.17)*(1.-h)*mix(.5,.5-.5*N.y,near)*(1.-.5*weatherOvercast))*daySky.rgb;
       float tr=exp(-sig*dt);
       float w=T*(1.-tr);
       col+=(sunlit+amb)*w;
@@ -183,8 +244,17 @@ export const cloudGLSL = /*glsl*/`
     }
     if(T<.012) T=0.;
     if(depth.y>0.){
-      float haze=1.-exp(-hazeDepth(depth.x/depth.y,rd.y));
-      col=mix(col,skyColor(rd,cloudSun)*(1.-T),haze);
+      float dist=depth.x/depth.y;
+      float haze=1.-exp(-hazeDepth(dist,rd.y));
+      col=mix(col,weatherSky(skyColor(rd,cloudSun),rd)*(1.-T),haze);
+      // Beyond a few km the deck hides the towers: show the deck instead.
+      // In rain the eye sees only the nearest ragged scud, dark, through the murk.
+      if(weatherOvercast>.002){
+        float hide=clamp(weatherOvercast*1.25,0.,1.)*smoothstep(2200.,9000.,dist);
+        hide=max(hide,weatherRain*smoothstep(400.,3200.,dist)*.92);
+        col*=(1.-hide)*mix(1.,.62,weatherRain);
+        T=mix(T,1.,hide);
+      }
     }
     return vec4(col,T);
   }

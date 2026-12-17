@@ -78,9 +78,14 @@ export function plotDistance(x, z) {
 export function fieldEdge(x, z) {
   const edgeX = x < riverX(z) ? pathX(z) - x - pathRadius(z) - .88 : x - riverX(z) - 3.73
   const side = x < 0 ? 0 : 1
-  const fx = Math.abs(((x + 122.6 + z * .032) / 20.7 + side * .26 + .5) % 1 - .5) * 20.7
-  const fz = Math.abs(((z + 102.4 + x * .023) / 24.8 + side * .22 + .5) % 1 - .5) * 24.8
-  return Math.min(edgeX, Math.abs(z - crossZ(x)) - 2.72, plotDistance(x,z) - .66, fx - .44, fz - .4,
+  // The planted rows stay straight. The hand-packed banks bend within
+  // their own half-width so their centres never cross into another crop.
+  const dx = .43 * noise(x * .045, z * .144) + .07 * noise(33, z * .55)
+  const dz = .4 * noise(x * .133, z * .04 + 17) + .07 * noise(x * .59, 18)
+  const shoulder = .075 * noise(x * .38, z * .41)
+  const fx = Math.abs(((x + dx + 122.6 + z * .032) / 20.7 + side * .26 + .5) % 1 - .5) * 20.7
+  const fz = Math.abs(((z + dz + 102.4 + x * .023) / 24.8 + side * .22 + .5) % 1 - .5) * 24.8
+  return Math.min(edgeX, Math.abs(z - crossZ(x)) - 2.72, plotDistance(x,z) - .66, fx - .58 - shoulder, fz - .55 - shoulder,
     (Math.hypot((x + 4.09) * 1.4, (z - 21) * .79) - 4.02) * .9,
     55 - Math.abs(x) + noise(z * .1, 1) * 2, 66 - Math.abs(z) + noise(x * .07, 2) * 3)
 }
@@ -131,11 +136,17 @@ export function ground(x, z) {
     return surface
   }
   const edge = fieldEdge(x, z)
-  const bund = -.05 + .058 * noise(x, z) + .015 * noise(x * 5, z * 5)
+  const bund = -.05 + .028 * noise(x * .45, z * .38) + .04 * noise(x, z) + .015 * noise(x * 5, z * 5)
   return mix(0, mix(bund, -.283 + .008 * noise(x * 4, z * 4), smooth(-.25, .18, edge)), smooth(.05, .39, lot))
+}
+
+export const paddyLevel = -.217
+export function paddyDepth(x, z) {
+  return fieldEdge(x, z) > 0 ? Math.max(0, paddyLevel - ground(x, z)) : 0
 }
 
 export function walkHeight(x, z) {
   if (overBridge(x, z)) return .055
-  return Math.max(ground(x,z), waterLine(z) - .045)
+  const floor = ground(x,z)
+  return floor < paddyLevel && fieldEdge(x,z) > 0 ? floor : Math.max(floor, waterLine(z) - .045)
 }

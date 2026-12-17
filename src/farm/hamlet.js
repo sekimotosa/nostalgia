@@ -93,6 +93,8 @@ export function addHamlet(root, locations) {
         if (k===n) break
         const cx = p + size/2
         if (i === 0 && Math.abs(cx-door)<0.05) {
+          // A bare bulb over the door, lit at dusk (render/lamps.js).
+          ;(root.ctx.lampSpots ??= []).push({ kind: 'porch', position: e.world(cx, 2.36, 0.24) })
           windowFrame(e,cx,1.203,0.12,size*0.912,2.076,{rows:3,bars:4,frame:paint})
           e.box('block',0xaba59a,cx,0.042,0.36,size,0.184,0.644)
           e.block(cx,0.34,size,0.73)

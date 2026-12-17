@@ -111,6 +111,51 @@ function tsuku(seed) {
   return sound(toPeak(x, .8))
 }
 
+// ヒグラシ: "カナカナカナ…" at dusk and dawn. A falling run of short, bright
+// trilled notes (two alternating registers) that slows and fades.
+function higurashi(seed) {
+  const r = rng(seed)
+  const notes = []
+  let t = 0, d = .105 + r() * .02
+  const units = 34 + Math.floor(r() * 14), top = 5300 * (1 + (r() - .5) * .06)
+  for (let k = 0; k < units; k++) {
+    const u = k / units
+    const f = top * (1 - .16 * u) * (k % 2 ? .95 : 1)
+    const a = Math.min(1, (k + 1) / 6) * (1 - .75 * u * u)
+    notes.push([t, d * .78, f, f * .88, a])
+    t += d
+    d *= 1.012 + r() * .006
+  }
+  const x = new Float32Array(Math.ceil((t + .2) * RATE))
+  for (const [s, dur, f0, f1, a] of notes) {
+    call(x, s, dur, v => f0 + (f1 - f0) * v / dur, v => a * Math.max(0, Math.sin(Math.PI * v / dur)) ** .5, 330, r, .02)
+  }
+  filter(x, 'highpass', 2500, .7)
+  return sound(toPeak(x, .8))
+}
+
+// アマガエル in the paddies after sunset: bursts of "ケッケッケッ" — short
+// nasal pulses around 1.6 kHz, several per second. One cycle of `seconds`.
+function frogs(seed, seconds = 8) {
+  const r = rng(seed)
+  const x = new Float32Array(Math.round(seconds * RATE))
+  // A few frogs, each calling in runs; the cycle wraps.
+  for (let frog = 0; frog < 5; frog++) {
+    const f = 1450 + r() * 500, gap = .17 + r() * .08, level = .4 + .6 * r()
+    let t = r() * seconds
+    for (let run = 0; run < 3; run++) {
+      const n = 5 + Math.floor(r() * 9)
+      for (let k = 0; k < n; k++) {
+        const s = (t + k * gap) % seconds
+        if (s + .07 < seconds) call(x, s, .055 + r() * .02, v => f * (1 + .06 * v / .07), v => level * Math.sin(Math.PI * Math.min(1, v / .07)) ** .7, 95 + r() * 30, r, .08)
+      }
+      t += n * gap + .6 + r() * 1.8
+    }
+  }
+  filter(x, 'bandpass', 1900, .9, { loop: true })
+  return sound(toRms(soften(toRms(x, .18), .7), .18))
+}
+
 // Babbling water: Minnaert bubble chirps (clustered by a slow cycle) over a
 // low rush and a little high hiss. Mono cycle of `seconds`.
 function water(seed, seconds, bubbles, levels) {
@@ -286,6 +331,52 @@ function kite(r) {
   return sound(toPeak(x, .8))
 }
 
+// Steady rain over the fields: a dense, fine hiss with a soft low body and a
+// slow swell. Two decorrelated channels (wide, not localised). One cycle.
+function rainBed(seed, seconds = 6) {
+  const channel = r => {
+    const n = Math.round(seconds * RATE), x = white(n, r, .5)
+    // Countless tiny impacts give the hiss its grain.
+    for (let i = 0; i < n; i++) if (r() < 2200 / RATE) x[i] += (r() < .5 ? -1 : 1) * (.4 + 1.4 * r() ** 2)
+    filter(x, 'highpass', 700, .6, { loop: true })
+    filter(x, 'lowpass', 7500, .6, { loop: true })
+    filter(x, 'peaking', 3200, .9, { db: 3, loop: true })
+    toRms(x, .18)
+    const body = pink(n, r)
+    filter(body, 'lowpass', 380, .7, { loop: true })
+    add(x, toRms(body, .07))
+    const swell = slowNoise(r, seconds, 2)
+    for (let i = 0; i < n; i++) x[i] *= .82 + .18 * swell(i / RATE)
+    return toRms(soften(x, .8), .2)
+  }
+  const r = rng(seed)
+  return sound(channel(r), channel(r))
+}
+
+// Near drops: taps on leaves and the ground, and plinks in puddles (Minnaert
+// bubbles). Sparse and distinct, so the rain has a near side. One cycle.
+function rainPatter(seed, seconds = 8) {
+  const channel = r => {
+    const n = Math.round(seconds * RATE), x = new Float32Array(n), taps = new Float32Array(n)
+    for (let k = 0, m = Math.round(26 * seconds); k < m; k++) {
+      // burst() does not wrap: keep its tail clear of the seam.
+      const s = Math.floor(r() * (n - 400)), a = .2 + .8 * r() ** 2
+      burst(taps, s, 900 + 900 * r(), a, r, .0002)
+      ping(x, s, 900 + 2400 * r(), 380 + 500 * r(), a * .35, { loop: true, attack: .0003, phase: r() * TAU })
+    }
+    for (let k = 0, m = Math.round(5 * seconds); k < m; k++) {
+      const radius = 1.2 + 3 * r(), f = 3260 / radius
+      ping(x, Math.floor(r() * n), f, .043 * f + .0014 * f ** 1.5, .22 * (.3 + .7 * r()), { rise: .2 + .4 * r(), loop: true, attack: .0003, tail: 4 })
+    }
+    filter(taps, 'bandpass', 2600, .7, { loop: true })
+    add(x, taps, .6)
+    filter(x, 'highpass', 400, .7, { loop: true })
+    return toPeak(soften(x, .7), .7)
+  }
+  const r = rng(seed)
+  return sound(channel(r), channel(r))
+}
+
 // Each recipe is a list of thunks, one per variant; baking yields between them.
 function variants(count, seed, make) {
   const r = rng(seed)
@@ -296,6 +387,8 @@ const recipes = [
   ['abura', [() => abura(11), () => abura(12)]],
   ['minmin', [() => minmin(21), () => minmin(22), () => minmin(23)]],
   ['tsuku', [() => tsuku(31)]],
+  ['higurashi', [() => higurashi(33), () => higurashi(34)]],
+  ['frogs', [() => frogs(35), () => frogs(36)]],
   ['riffle', [() => water(41, 6, 150, [.16, .05, .05]), () => water(42, 6, 130, [.16, .06, .045])]],
   ['flow', [() => water(43, 6, 40, [.08, .07, .015])]],
   ['wind', [() => sound(pink(8 * RATE, rng(51)), pink(8 * RATE, rng(52)))]],
@@ -307,6 +400,8 @@ const recipes = [
   ['furin', variants(4, 71, (r, i) => furin(r, i % 2 === 1))],
   ['engine', [() => engine(81)]],
   ['kite', variants(2, 91, kite)],
+  ['rain', [() => rainBed(101)]],
+  ['patter', [() => rainPatter(102)]],
 ]
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 0))

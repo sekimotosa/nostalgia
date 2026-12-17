@@ -1,10 +1,16 @@
 import { FarmBuilder, atlasUV, tone } from './mesh.js'
+import { windField } from '../wind.js'
 
 const pi = Math.PI
 
 // The clothes share one draw call. These few hundred vertices bend around
 // their pegs. The hem lags the initial gust and rises as it swings out.
-function fabric(ctx, mats, name, mat, x, z) {
+// wind (optional): (time, storm) → swing (rad) at this spot, replacing the
+// shared sine gust; eased like a light strip of paper catching up with the air.
+// storm: the strong wind of the weather (ctx.weather.wind, eased 0..1). It
+// holds the cloth out and shakes it harder and faster; 0 (a calm day) adds
+// nothing to the motion.
+function fabric(ctx, mats, name, mat, x, z, wind = null) {
   const sheet = new FarmBuilder(ctx,mats,7921)
   const weights = []
   function panel({cx,cy,cz,width,height,shape = () => 1,drape = () => 0,
@@ -27,15 +33,30 @@ function fabric(ctx, mats, name, mat, x, z) {
     const attr = geometry.getAttribute('position')
     const original = attr.array.slice()
     geometry.boundingSphere.radius += 0.44
+    let lag = 0, seen = -Infinity, hurry = 0, last = -Infinity
     ctx.onUpdate((time,dt,camera) => {
       const range = (camera.position.x-x)**2 + (camera.position.z-z)**2
       if (range > 1800) return
-      const gust = 0.16 + 0.19*Math.sin(time*0.82) + 0.11*Math.sin(time*2.7+1.94)
+      const storm = Math.min(1, Math.max(0, ctx.weather?.wind?.value || 0))
+      // The flutter speeds up with the storm: its extra phase is integrated,
+      // so an easing wind never makes the cloth jump.
+      if (time < last) hurry = 0
+      else hurry += Math.min(0.1, time - last)*2.4*storm
+      last = time
+      let gust = 0.16 + 0.19*Math.sin(time*0.82) + 0.11*Math.sin(time*2.7+1.94)
+      if (storm) gust += storm*(0.3 + 0.12*Math.sin(time*1.37 + 0.6))
+      if (wind) {
+        const target = wind(time, storm)
+        lag = time - seen > 0.5 ? target : lag + (target - lag)*(1 - Math.exp(-dt/0.22))
+        seen = time
+        gust = lag
+      }
+      const shake = 1 + 0.7*storm
       for (let k=0;k<original.length;k+=3) {
         const down = weights[k], phase = weights[k+1], length = down * weights[k+2]
-        const t = time*2.96 - down*0.84 + phase
+        const t = time*2.96 + hurry - down*0.84 + phase
         const wave = Math.sin(t+original[k]*3.64)
-        const swing = gust + 0.108*wave + 0.052*Math.sin(3.46*t+original[k]*6.3)
+        const swing = gust + shake*0.108*wave + shake*0.052*Math.sin(3.46*t+original[k]*6.3)
         attr.array[k] = original[k] + length * (0.059*Math.sin(t*0.82) - gust*0.05)
         attr.array[k+1] = original[k+1] + length*(1 - Math.cos(swing))
         attr.array[k+2] = original[k+2] + length*Math.sin(swing)
@@ -144,7 +165,18 @@ export function windbell(root, detail) {
   }
   f.rod('plain',0x4f3b29,[0,y+0.084,0],[0,y-0.058,0],0.0026,0.0026,4,false)
   f.oval('sugi',0x867352,0,y+0.007,0,0.014,0.018,0.014,7,4)
-  const tag = fabric(root.ctx,root.materials,'風鈴の短冊','cloth',x,z)
+  // The 短冊 hangs in the paddy wind (wind.js, the same field as the 稲波 and
+  // the bell's sound in audio/scape.js): it lifts downwind as a crest passes
+  // the eaves and falls back in the lulls. Downwind is +z here (WIND.y ≈ .96).
+  // A strong wind (the weather's squall, as the rice gets it) holds it well
+  // up and still lifts it further with each crest.
+  const noise = root.ctx.noiseTexture?.image?.data && root.ctx.noiseTexture
+  const field = noise && windField(noise), at = {}
+  const swing = field && ((time, storm = 0) => {
+    field.gust(x,z,time,at,storm)
+    return -0.03 + 0.5*Math.min(1,(at.s-0.1)/0.9) + 0.08*at.zone + 0.35*storm*(0.6 + 0.4*at.crest)
+  })
+  const tag = fabric(root.ctx,root.materials,'風鈴の短冊','cloth',x,z,swing)
   tag.panel({cx:x,cy:y-0.055,cz:z,width:0.042,height:0.19,phase:0.82,fold:0.001,
     tint:(u,v,i,j)=>j===3 || j===5 ? 0x364e6d : 0xacd5d2,horizontal:4,vertical:10})
   tag.finish()

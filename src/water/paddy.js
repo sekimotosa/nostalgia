@@ -1,6 +1,8 @@
 import { partition, fieldTile } from '../render/partition.js'
 import * as T from 'three'
-import { fieldEdge } from '../land.js'
+import { paddyWaves, N, dx } from './paddy-waves.js'
+import { rainRings } from './rain-rings.js'
+import { fieldEdge, paddyLevel } from '../land.js'
 import { waterSunGLSL } from './sun.js'
 
 // 田水: a few centimetres of still, silty water between the rice. Drawn in
@@ -9,7 +11,7 @@ import { waterSunGLSL } from './sun.js'
 // levee grass and the houses meet their mirror images at the surface), and
 // falls back to the sky in the frame along the mirrored ray, then to the
 // probe cube. Cat's-paws sweep across with the same gust that bends the rice.
-export const paddyLevel=-.217
+export { paddyLevel }
 
 const vertexShader=/*glsl*/`
   varying vec3 world;
@@ -30,6 +32,9 @@ const fragmentShader=/*glsl*/`
   uniform float probeOn;
   uniform vec3 sun;
   uniform float elapsed;
+  uniform sampler2D waveMap;
+  uniform vec3 waveArea;
+  ${rainRings}
   ${waterSunGLSL}
   varying vec3 world;
   float eyeDepth(float z){ return zBounds.x*zBounds.y/(zBounds.y+z*(zBounds.x-zBounds.y)); }
@@ -71,13 +76,21 @@ const fragmentShader=/*glsl*/`
     float near=1.-smoothstep(.01,.06,footprint);
     float vdepth=thickness*V.y;
     // Ripples: a calm film, cat's-paws in the gusts, rings here and there.
-    float gust=gustAt(p);
+    float gust=gustAt(p)+.52*squall;
     vec2 wind=normalize(vec2(.527,.319));
     vec2 a=texture2D(ripple,(p-wind*elapsed*.23)*2.9).ba-.5;
     vec2 b=texture2D(ripple,mat2(.6,-.8,.8,.6)*(p-wind*elapsed*.17)*1.3+.5).rg-.5;
     vec2 slope=(a*(.006+.075*gust)+b*(.004+.035*gust))*(.35+.65*near);
     float e=clamp(footprint*.7,.003,.05), h0=rings(p);
     slope+=.0016*near*vec2(rings(p+vec2(e,0.))-h0,rings(p+vec2(0.,e))-h0)/e;
+    vec2 local=(p-waveArea.xy)*waveArea.z;
+    float mud=0.;
+    if(waveArea.z>0. && all(greaterThan(local,vec2(.01))) && all(lessThan(local,vec2(.99)))){
+      vec3 disturbance=texture2D(waveMap,local).rgb;
+      slope+=(disturbance.rg*255.-128.)/1250.;
+      mud=disturbance.b;
+    }
+    slope+=rainSlope(p,footprint);
     vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
     float cosv=clamp(dot(V,n),.001,1.);
     float fresnel=.02+.98*pow(1.-cosv,5.);
@@ -116,8 +129,10 @@ const fragmentShader=/*glsl*/`
     if(texture2D(depthMap,refraction).x<=gl_FragCoord.z)refraction=uv;
     float sunlight=surfaceSun(world);
     float path=vdepth/max(V.y,.12)*1.33;
-    vec3 trans=exp(-vec3(13.,11.5,14.)*path);
-    vec3 silt=vec3(.052,.056,.03)*(.35+.65*sunlight);
+    vec3 trans=exp(-vec3(13.,11.5,14.)*path*(1.+3.*mud));
+    // Lit by the sky and the sun of the hour (both 1 at 13:00).
+    vec3 silt=vec3(.052,.056,.03)*(.35*daySky.rgb+.65*sunlight*daySun);
+    silt*=1.+mud*vec3(.95,.55,.23);
     vec3 bed=texture2D(bottom,refraction).rgb*trans+silt*(1.-trans);
     // Meniscus: water creeps up each stem and darkens a thin collar round it.
     vec2 px=1.6/resolution;
@@ -133,7 +148,7 @@ const fragmentShader=/*glsl*/`
     float rough=.0009+.006*gust+clamp(footprint*.12,0.,.01);
     float lobe=exp(-(1.-nh2)/(nh2*rough))/(3.1416*rough*nh2*nh2);
     float glitter=lobe*(.02+.98*pow(1.-max(dot(H,V),0.),5.))/(4.*max(cosv,.08))*1.1;
-    vec3 surface=mix(bed,reflected,fresnel*(1.-.45*contact))*(1.-.22*contact)+sunlight*glitter*vec3(1.,.96,.86);
+    vec3 surface=mix(bed,reflected,fresnel*(1.-.45*contact))*(1.-.22*contact)+sunlight*glitter*vec3(1.,.96,.86)*daySun;
     // Thin at the foot of the levee: the water fades into wet mud.
     gl_FragColor=vec4(mix(texture2D(bottom,uv).rgb,surface,smoothstep(0.,.012,thickness)),1.);
   }
@@ -159,7 +174,20 @@ function paddyGeometry(){
 }
 
 export function makePaddy(ctx,common,light){
+  const waves=paddyWaves()
+  const map=new T.DataTexture(waves.pixels,N,N)
+  map.minFilter=map.magFilter=T.LinearFilter
+  map.needsUpdate=true
+  const area=new T.Vector3()
+  ctx.onUpdate((time,dt)=>{
+    if(waves.advance(dt)){
+      area.set(waves.x,waves.z,1/(N*dx))
+      map.needsUpdate=true
+    } else area.z=0
+  })
   const uniforms={
+    rainfall:common.rainfall,squall:common.squall,
+    waveMap:{value:map},waveArea:{value:area},
     resolution:common.resolution, zBounds:common.zBounds, bottom:common.bottom, depthMap:common.depthMap,
     grain:common.grain, ripple:common.ripple, sun:common.sun, elapsed:common.elapsed,
     ...light,
@@ -178,5 +206,5 @@ export function makePaddy(ctx,common,light){
     if(cube?.isCubeTexture||cube?.isTexture){uniforms.probe.value=cube;uniforms.probeOn.value=1}
     return tiles.children.some(tile=>frustum.intersectsBox(tile.geometry.boundingBox))
   }
-  return {mesh:tiles,prepare,uniforms}
+  return {mesh:tiles,prepare,uniforms,footfall:waves.footfall}
 }

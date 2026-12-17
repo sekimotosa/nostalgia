@@ -13,6 +13,9 @@ const bend = /* glsl */ `
   float gust = sin(phase) + .33 * sin(phase * 2.57 - .62 * position.y);
   float flutter = sin(phase * 3.1 + dot(position.yz, vec2(6.4, 5.2)) - 1.73 * summerTime);
   transformed += vec3(gust, .13 * flutter, .30 * gust + .18 * flutter) * flex * air;
+  // Strong wind pushes shoot tips downwind even between gusts. The stem
+  // attachment has zero flex and stays anchored in the same place.
+  transformed += vec3(.26 * flutter, -.23 * gust, 1.3 + 1.1 * gust + .4 * flutter) * flex * treeWind * air;
 `
 
 // Use Three's shadowed direct irradiance for leaf transmission. A thin leaf
@@ -34,10 +37,11 @@ const leafLighting = ShaderChunk.lights_lambert_pars_fragment.replace(
     reflectedLight.directDiffuse += .043 * sheen * directLight.color;
   `).replace('indirectDiffuse += irradiance', 'indirectDiffuse += 1.39 * irradiance')
 
-function breezy(mat, time, leaf) {
+function breezy(mat, ctx, leaf) {
   mat.onBeforeCompile = shader => {
-    shader.uniforms.summerTime = time
-    shader.vertexShader = 'uniform float summerTime; attribute float flex;\n'
+    shader.uniforms.summerTime = ctx.time
+    shader.uniforms.treeWind = ctx.weather?.wind ?? { value: 0 }
+    shader.vertexShader = 'uniform float summerTime, treeWind; attribute float flex;\n'
       + shader.vertexShader.replace('#include <begin_vertex>', bend)
     if (leaf) shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_lambert_pars_fragment>', leafLighting)
@@ -53,7 +57,6 @@ function breezy(mat, time, leaf) {
 }
 
 export function makeMaterials(ctx) {
-  const time = ctx.time
   const loader = new TextureLoader()
   function map(name, repeat = false, normal = false) {
     let texture
@@ -75,14 +78,14 @@ export function makeMaterials(ctx) {
       vertexColors: true, roughness: .89, map: map('bark', true),
       normalMap: map('bark-normal', true, true), normalScale: new Vector2(.69, .69)
     })),
-    leaf: skylight(breezy(new MeshLambertMaterial(cutout), time, true)),
-    petal: skylight(breezy(new MeshLambertMaterial(solid), time, true)),
+    leaf: skylight(breezy(new MeshLambertMaterial(cutout), ctx, true)),
+    petal: skylight(breezy(new MeshLambertMaterial(solid), ctx, true)),
     leafDepth: breezy(new MeshDepthMaterial({
       depthPacking: RGBADepthPacking, side: DoubleSide, alphaTest: cutout.alphaTest, map: leaves
-    }), time, false),
+    }), ctx, false),
     petalDepth: breezy(new MeshDepthMaterial({
       depthPacking: RGBADepthPacking, side: DoubleSide
-    }), time, false),
+    }), ctx, false),
     distant: skylight(new MeshLambertMaterial({ ...solid, map: map('woodland'), alphaTest: .39 }))
   }
 }

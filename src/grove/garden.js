@@ -16,7 +16,7 @@ function farmhouse(ctx, materials) {
   broadleaf(ctx, bed, rng, -17.31, -21.85, 10.94, 4.84, .267,
     { low: .5, tint: 0xe7ecbf, tilt: -.51 })
   for (const [x, z, h] of [[-21.91, -22.77, 11.92], [-19.96, -22.62, 9.83]]) {
-    copse(ctx, bed, rng, x, z, h, true, true)
+    copse(ctx, bed, rng, x, z, h, true, 'garden')
   }
   for (let i = 0; i < 15; ++i) {
     const x = -22.77 + (i % 4) * .81 + rng() * .34
@@ -58,7 +58,7 @@ function shop(ctx, materials) {
   for (const [x, z, h, cedar] of [
     [16.63, -17.69, 9.86, true], [19.16, -17.8, 12.61, true], [21.33, -18.18, 9.79, true],
     [27.8, -17.68, 8.12, false], [30.46, -16.17, 7.76, false]
-  ]) copse(ctx, bed, rng, x, z, h, cedar, true)
+  ]) copse(ctx, bed, rng, x, z, h, cedar, 'garden')
   for (let i = 0; i < 12; i++) {
     const h = range(rng, 1.04, 2.16)
     shrub(ctx, bed, rng, 15.37 + rng() * .84, -5.53 - i * 1.02, h * .59, h, 0xe3e7cd, 13)
@@ -83,8 +83,11 @@ function shop(ctx, materials) {
 function farmsteads(ctx, materials) {
   // Rotate each garden with its house. Grow a loose windbreak behind the
   // building, a smaller tree at one corner, and leave the front path open.
-  const bed = patch(ctx, materials, 'homesteads')
+  const quadrants = new Map()
   for (const [index, lot] of ctx.hamlet.entries()) {
+    const quadrant = (lot.x < 0 ? 0 : 1) + (lot.z < 0 ? 0 : 2)
+    if (!quadrants.has(quadrant)) quadrants.set(quadrant, patch(ctx, materials, 'homesteads-' + quadrant))
+    const bed = quadrants.get(quadrant)
     const rng = ctx.random(1960 + index)
     const c = Math.cos(lot.rotation), s = Math.sin(lot.rotation)
     const world = (x, z) => [lot.x + x * c + z * s, lot.z - x * s + z * c]
@@ -93,17 +96,17 @@ function farmsteads(ctx, materials) {
       const [x, z] = world(5.63 - i * 2.81 + rng() * .46, -4.85 - rng() * .64)
       if (ctx.fieldEdge(x, z) > -.06) continue
       const evergreen = rng() > .38
-      copse(ctx, bed, rng, x, z, range(rng, 7.19, evergreen ? 13.37 : 10.1), evergreen, true)
+      copse(ctx, bed, rng, x, z, range(rng, 7.19, evergreen ? 13.37 : 10.1), evergreen, 'garden')
     }
     const [x, z] = world(side * 6.44, 1.57)
-    copse(ctx, bed, rng, x, z, range(rng, 4.41, 7.63), false, true)
+    copse(ctx, bed, rng, x, z, range(rng, 4.41, 7.63), false, 'garden')
     for (let i = 0; i < 12; i++) {
       const [x, z] = world((i % 2 ? 1 : -1) * (6.21 + rng() * .62), i * .85 - 4.73)
       if (ctx.fieldEdge(x, z) > -.04 || rng() < .22) continue
       shrub(ctx, bed, rng, x, z, range(rng, .79, 1.4), range(rng, .83, 2.37), 0xcbdeb0, 8)
     }
   }
-  bed.finish()
+  for (const bed of quadrants.values()) bed.finish()
 }
 
 export function gardens(ctx, materials) {

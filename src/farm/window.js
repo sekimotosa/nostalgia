@@ -1,6 +1,8 @@
 // The shop and veranda have real interiors. For the closed houses, trace a
 // sightline through the sliding panes into one shared room per opening. Moving
 // past the centre stile doesn't reset the perspective or repeat the curtains.
+import { lampUniforms } from '../render/lamps.js'
+
 export function oldWindow(ctx,material) {
   const previous=material.onBeforeCompile
   const key=material.customProgramCacheKey()
@@ -8,7 +10,8 @@ export function oldWindow(ctx,material) {
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer)
     shader.uniforms.paneNoise={value:ctx.noiseTexture}
-    const varyings='varying vec2 pane; varying vec3 toPane; varying vec4 opening;\n'
+    shader.uniforms.lampsOn=lampUniforms.lampsOn
+    const varyings='varying vec2 pane; varying vec3 toPane; varying vec4 opening; varying vec3 roomCentre;\n'
     shader.vertexShader=varyings+'attribute vec4 room;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',/* glsl */`
         #include <begin_vertex>
@@ -17,8 +20,10 @@ export function oldWindow(ctx,material) {
         pane=uv;
         opening=room;
         toPane=vec3(dot(eye,vec3(n.z,0.,-n.x)),eye.y,-dot(eye,n));
+        // The same point for every vertex of an opening: it picks the room's lamp.
+        roomCentre=eye+cameraPosition-vec3(n.z,0.,-n.x)*(uv.x-.5)*room.x-vec3(0.,(uv.y-.5)*room.y,0.);
       `)
-    shader.fragmentShader=varyings+'uniform sampler2D paneNoise;\n'+interior+shader.fragmentShader
+    shader.fragmentShader=varyings+'uniform sampler2D paneNoise;\nuniform float lampsOn;\n'+interior+shader.fragmentShader
       .replace('#include <color_fragment>',/* glsl */`
         #include <color_fragment>
         vec2 p=(pane-.5)*opening.xy;
@@ -36,6 +41,15 @@ export function oldWindow(ctx,material) {
         #include <normal_fragment_maps>
         vec3 vUp=mat3(viewMatrix)*vec3(0.,1.,0.);
         normal=normalize(normal+cross(vUp,normal)*distortion.x+vUp*distortion.y);
+      `)
+      .replace('#include <emissivemap_fragment>',/* glsl */`
+        #include <emissivemap_fragment>
+        // Dusk: rooms light up one by one (render/lamps.js); most bulbs are
+        // incandescent, a few rooms have a fluorescent ring, some stay dark.
+        float seed=fract(sin(dot(floor(roomCentre.xz*.8+.37),vec2(12.9898,78.233)))*43758.5453);
+        float lit=smoothstep(.1+.55*seed,.2+.55*seed,lampsOn)*step(.2,seed);
+        vec3 lamp=mix(vec3(1.,.5,.2),vec3(.8,.9,1.),step(.82,seed));
+        totalEmissiveRadiance+=roomColor*lamp*lit*7.*(1.-(.09+.28*opening.w));
       `)
       .replace('#include <aomap_fragment>',/* glsl */`
         #include <aomap_fragment>

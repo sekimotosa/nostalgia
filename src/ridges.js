@@ -3,6 +3,8 @@ import * as T from 'three'
 import { fractal, smooth, noise, hash, ground, clamp } from './land.js'
 import { sunDirection } from './render/sky.js'
 import { cloudMaskGLSL, cloudMaskUniforms } from './render/clouds.js'
+import { farShadowGLSL, farShadowDeclGLSL, farShadowUniforms } from './render/far-shadow.js'
+import { dayUniforms } from './render/time-of-day.js'
 
 // The foothills, wooded ridgeline and blue mountains are separate surfaces.
 // Parallax opens and closes the valleys as the walker crosses the bridge.
@@ -180,11 +182,16 @@ export function standAt(x, z) {
 export const hazeGLSL = /* glsl */ `
   uniform vec3 fogColor;
   uniform float fogDensity;
+  uniform vec3 daySun;
+  uniform vec4 daySky;
+  uniform vec3 dayHaze;
   vec3 ridgeAir(vec3 c, vec3 viewpoint, float sunlight){
     float dist=length(viewpoint);
     float haze=1.-exp(-pow(dist*.00149,1.23));
     vec3 air=mix(vec3(.078,.173,.351),vec3(.205,.349,.598),smoothstep(180.,1250.,dist));
     air*=1.-clamp(viewpoint.y/dist,0.,.7)*.31;
+    // Dusk: the haze takes the colour of the low sky (render/time-of-day.js).
+    air*=dayHaze;
     air*=.84+.16*sunlight;
     vec3 far=mix(c,air,haze);
     float f=1.-exp(-fogDensity*fogDensity*dist*dist);
@@ -193,6 +200,7 @@ export const hazeGLSL = /* glsl */ `
   }
 `
 export const hazeUniforms = scene => ({
+  ...dayUniforms,
   fogColor: { value: scene.fog?.color ?? new T.Color(.423, .592, .82) },
   fogDensity: { get value() { return scene.fog?.density ?? .00386 } }
 })
@@ -214,6 +222,7 @@ const fragmentShader = /*glsl*/`
   uniform sampler2D grain, stands;
   uniform vec3 sun;
   SUN_MASK
+  FAR_SHADOW
   HAZE
   varying vec3 location;
   varying vec3 slope;
@@ -256,7 +265,10 @@ const fragmentShader = /*glsl*/`
     sunny=mix(sunny,1.,s.b);
     ao=mix(ao,1.,s.b*.7);
     float sunlight=cloudMask(location);
-    vec3 c=albedo*(vec3(.205,.259,.36)*ao+sunlight*mix(exposed,lit,.64)*1.05*sunny);
+    // Static shadow maps (render/far-shadow.js): the forest and the ridges
+    // themselves shade the slope, longer as the sun drops.
+    float shade=farShadow(location+sun*1.5,n);
+    vec3 c=albedo*(vec3(.205,.259,.36)*daySky.rgb*ao+daySun*sunlight*shade*mix(exposed,lit,.64)*1.05*sunny);
     gl_FragColor=vec4(ridgeAir(c,viewpoint,sunlight),1.);
   }
 `
@@ -265,15 +277,16 @@ export function addRidges(ctx) {
   const material = new T.ShaderMaterial({
     uniforms: {
       grain: { value: ctx.noiseTexture }, stands: { value: forestMap().texture }, sun: { value: sunDirection },
-      ...cloudMaskUniforms, ...hazeUniforms(ctx.scene)
+      ...cloudMaskUniforms, ...hazeUniforms(ctx.scene), ...farShadowUniforms
     },
     vertexShader,
-    fragmentShader: fragmentShader.replace('SUN_MASK', cloudMaskGLSL).replace('HAZE', hazeGLSL)
+    fragmentShader: fragmentShader.replace('SUN_MASK', cloudMaskGLSL).replace('FAR_SHADOW', farShadowDeclGLSL + farShadowGLSL).replace('HAZE', hazeGLSL)
   })
   for (const tier of ridgeTiers()) {
     const mesh = new T.Mesh(geometry(tier), material)
     mesh.name = '山稜 ' + tier.tier
     mesh.renderOrder = 10 + tier.tier
+    mesh.userData.castsWide = true
     ctx.scene.add(partition(mesh,(x,z)=>Math.floor(Math.atan2(x,z)*4/Math.PI)))
   }
 }

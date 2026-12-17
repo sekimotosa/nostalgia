@@ -1,4 +1,7 @@
+import { Color, Vector3 } from 'three'
+import { eyeOnly } from '../render/layers.js'
 import { FarmBuilder } from './mesh.js'
+import { cardMaterial, coilSmoke, pixelScale, cardPixels, CARD_LEAST } from './engawa-summer.js'
 
 const pi = Math.PI
 const porcelain = 0xe2dcca
@@ -128,6 +131,85 @@ function electricFan(f) {
   })
 }
 
+// A mosquito coil (katori senkō) burnt down to its inner two and a half turns,
+// on a tin pin over a small glazed dish. The burnt outer turns lie beneath as
+// broken grey ash. Returns the burning tip in world space.
+const PITCH = 0.0105, INNER = 0.011, BURNT = 2.6*2*pi, FULL = 5*2*pi
+const coilRadius = theta => INNER + PITCH*theta/(2*pi)
+function coilStrip(f, theta0, theta1, y, w, h, n, tint) {
+  const corners = [[1,1],[-1,1],[-1,-1],[1,-1]]
+  f.grid('cloth',0xffffff,4,n,(u,v,i) => {
+    const theta = theta0 + v*(theta1-theta0)
+    const [a,b] = corners[i%4]
+    const r = coilRadius(theta) + a*w/2
+    return [Math.cos(theta)*r,y(r)+b*h/2,-Math.sin(theta)*r,u,v,tint(v,theta)]
+  },true)
+}
+
+function mosquitoCoil(f) {
+  f.lathe('glazed',0xcdc3a9,0,0,0,[[0,0.041],[0.006,0.062],[0.014,0.075],[0.0152,0.0712],
+    [0.0075,0.058],[0.006,0]],22)
+  f.lathe('glazed',0x2f4f7a,0,0,0,[[0.0118,0.0705],[0.0142,0.0738]],22)
+  f.rod('paint',0x8d8a80,[0,0.006,0],[0,0.031,0],0.0012,0.0011,5)
+  f.box('paint',0x7c786e,0,0.0068,0,0.026,0.0016,0.007)
+  const green = new Color(0x40592f), char = new Color(0x241a13), ash = new Color(0xa49f95)
+  const lerp = (a,b,t) => a.clone().lerp(b,Math.min(1,Math.max(0,t)))
+  const lift = () => 0.0215
+  coilStrip(f,0.45,BURNT,lift,0.0043,0.0033,64,(v,theta) => {
+    const left = BURNT - theta
+    return left > 0.05 ? lerp(green,char,(0.32-left)/0.27) : lerp(char,ash,(0.05-left)/0.04)
+  })
+  // Ash of the burnt turns, fallen where they burnt: slumped, broken, pale.
+  const rng = f.ctx.random(6203)
+  const floor = r => 0.0072 + Math.max(0,r-0.057)*0.55
+  for (let theta = BURNT+0.12; theta < FULL-0.3;) {
+    const length = 0.22 + rng()*0.55
+    const shade = new Color(0x8f8a80).lerp(new Color(0xc8c3b8),rng())
+    const shift = (rng()-0.5)*0.002
+    const end = Math.min(theta+length,FULL)
+    coilStrip(f,theta,end,r => floor(r)+shift*0.3,0.005,0.0021,1+Math.ceil(length*5),() => shade)
+    theta = end + 0.04 + rng()*0.16
+  }
+  const tip = BURNT + 0.012, r = coilRadius(tip)
+  return f.world(Math.cos(tip)*r,lift(),-Math.sin(tip)*r)
+}
+
+// The radio-exercise card beside the hat, folded once and creased, one corner
+// dog-eared, its string lying in a loose loop. The sheet needs its own
+// material, hence its own draw: the eye's only (under the eave no water or
+// mirror holds more than a fraction of a pixel of it, and lying flat it
+// casts no shadow worth a pass), skipped once it would cover less than a
+// fraction of a pixel (engawa-summer.js), and drawn with the first frame
+// whatever the distance so its program exists before the player walks up.
+function radioCard(f) {
+  const w = 0.088, d = 0.122
+  f.materials.radioCard ??= cardMaterial(f.ctx)
+  const sheet = new FarmBuilder(f.ctx,f.materials,7422,undefined,f.x,f.y,f.z,f.angle)
+  sheet.grid('radioCard',0xffffff,6,10,(u,v) => {
+    const crease = 0.0019*Math.exp(-(((v-0.5)/0.07)**2))
+    const corner = 0.0055*Math.max(0,(u+v-1.72)/0.28)**2
+    return [(u-0.5)*w,0.0006+crease+corner+0.0012*(1-(2*u-1)**2),(0.5-v)*d,u,v]
+  })
+  const card = eyeOnly(sheet.flush('ラジオ体操カード',false))
+  const centre = new Vector3(f.x,f.y,f.z)
+  let first = true
+  f.ctx.onUpdate((time,dt,camera) => {
+    card.traverse(m => { if (m.isMesh) m.frustumCulled = !first })
+    card.visible = first || cardPixels(camera,centre,w*d,pixelScale(f.ctx,camera)) >= CARD_LEAST
+    first = false
+  })
+  const hole = [0,0.0012,-0.0575]
+  f.oval('cloth',0xd2c9b2,...hole,0.0026,0.0013,0.0026,6,3)
+  let previous = hole
+  for (let i=1;i<=26;i++) {
+    const a = pi/2 + i/26*2*pi
+    const rx = 0.058*(1+0.16*Math.sin(3*a+1)), rz = 0.074*(1+0.1*Math.sin(2*a+0.4))
+    const point = i===26 ? hole : [0.006*Math.sin(a*2)+rx*Math.cos(a),0.0013,-0.132+rz*Math.sin(a)]
+    f.rod('cloth',0xd8d0bb,previous,point,0.0012,0.0012,4,false)
+    previous = point
+  }
+}
+
 export function addEngawa(detail) {
   const f = detail.frame(-11.48,-13.26)
   for (const s of [-1,1]) geta(f.frame(0.078+s*0.064,5.059+s*0.017,-0.098+s*0.134,0.238),0x314754)
@@ -135,4 +217,6 @@ export function addEngawa(detail) {
   strawHat(f.frame(0.752,4.292,0.061,0.473))
   thermos(f.frame(-1.219,2.241,0.12,0.829))
   electricFan(f.frame(0.49,2.863,0,0.474))
+  coilSmoke(detail.ctx,mosquitoCoil(f.frame(-1.3,4.22,0.6,0.472)))
+  radioCard(f.frame(1.03,4.36,0.42,0.4725))
 }

@@ -93,6 +93,8 @@ function facade(f) {
   f.footprint(door,4.06,1.881,.854,.6,.23)
   f.footprint(5.46,4.58,.261,.26,.63,.22)
   windowFrame(f,door,1.23,z,1.656,2.127,{rows:3,bars:6,frame:0x876e50})
+  // The genkan bulb under the eave beam, lit at dusk (render/lamps.js).
+  ;(f.ctx.lampSpots ??= []).push({ kind: 'genkan', position: f.world(door, 2.2, z + 0.24) })
   f.box('sugi',timber,door,0.289,z+0.056,1.657,0.266,0.036)
   f.box('sugi',dark,door,1.094,z+0.051,1.658,0.083,0.033)
   for (const dx of [-0.078,0.078]) f.box('paint',0x867046,door+dx,1.073,z+0.086,0.017,0.142,0.028)

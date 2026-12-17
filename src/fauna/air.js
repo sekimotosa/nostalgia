@@ -29,6 +29,30 @@ const touch = (...meshes) => {
   }
 }
 
+// Rain sends the fliers into the grass; a strong wind alone grounds only the
+// most timid. weather: ctx.weather (rain, wind .value, eased 0..1). Each
+// flier has its own nerve (.1 to .8), so they leave one by one as the rain
+// builds and come back the same way as it clears. 0 = flying as on a fine day.
+export const shelter = weather =>
+  Math.min(1, Math.max(weather?.rain?.value || 0, .45 * (weather?.wind?.value || 0)))
+export const sheltered = (nerve, cover) => smooth(nerve, nerve + .18, cover)
+const nerves = (ctx, seed, n) => { const rng = ctx.random(seed); return Array.from({ length: n }, () => .1 + .7 * rng()) }
+const floorOf = ctx => (x, z) => Math.max(ctx.ground(x, z), ctx.waterLine(z))
+
+// The flight out: away from the eye and down toward the grass, until it is
+// too far and too small to see. Turns pose.p and returns the yaw it heads on.
+// floor: the ground or, over the stream, its water.
+const flee = v3()
+function takeCover(p, eye, h, reach, floor, fallback) {
+  flee.set(p.x - eye.x, 0, p.z - eye.z)
+  if (flee.lengthSq() < 1e-6) flee.set(Math.sin(fallback), 0, Math.cos(fallback))
+  flee.normalize()
+  const e = h * h * (3 - 2 * h)
+  p.addScaledVector(flee, reach * e)
+  p.y += (floor(p.x, p.z) + .3 - p.y) * e
+  return Math.atan2(flee.x, flee.z)
+}
+
 // Push anything inside the walker's personal space smoothly out to a shell.
 function avoid(p, eye, near, far) {
   const d = p.clone().sub(eye), r = d.length()
@@ -158,17 +182,27 @@ function dragonflies(ctx, look, mats) {
     d.phase = rng() * tau
   })
   const pose = { p: v3(), yaw: 0, pitch: 0, flight: 0, drift: 0 }, m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s = v3()
+  const nerve = nerves(ctx, 4423, list.length), floor = floorOf(ctx)
   ctx.onUpdate((t, dt, camera) => {
+    const cover = shelter(ctx.weather)
     list.forEach((d, i) => {
       pose.drift = d.drift
       d.route(t, pose)
       const pushed = avoid(pose.p, camera.position, .5, 1.15)
       if (pushed > .01) pose.flight = 1
       if (pose.flight) pose.p.y = Math.max(pose.p.y, ctx.ground(pose.p.x, pose.p.z) + .12)
-      const glide = d.glide ? smooth(.3, .8, Math.sin(t * .7 + d.phase * 3)) : 0
+      let glide = d.glide ? smooth(.3, .8, Math.sin(t * .7 + d.phase * 3)) : 0
+      const h = cover && sheltered(nerve[i], cover)
+      if (h > 0) {
+        const yaw = takeCover(pose.p, camera.position, h, 7, floor, d.phase)
+        pose.yaw = turnTo(pose.yaw, yaw, smooth(0, .3, h))
+        pose.pitch *= 1 - smooth(0, .3, h)
+        pose.flight = 1
+        glide *= 1 - h
+      }
       motion.setXYZW(i, pose.flight, d.phase, d.rate, .62 * (1 - .85 * glide))
       q.setFromEuler(e.set(-pose.pitch, pose.yaw, 0, 'YXZ'))
-      body.setMatrixAt(i, m.compose(pose.p, q, s.setScalar(d.scale)))
+      body.setMatrixAt(i, m.compose(pose.p, q, s.setScalar(h > .97 ? 0 : d.scale)))
     })
     touch(body, wings)
   })
@@ -298,7 +332,9 @@ function butterflies(ctx, mats) {
     return out
   }
   const p = v3(), a = v3(), b = v3(), s = v3(), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler()
+  const nerve = nerves(ctx, 6067, fly.length), floor = floorOf(ctx)
   ctx.onUpdate((t, dt, camera) => {
+    const cover = shelter(ctx.weather)
     fly.forEach((f, i) => {
       const lead = f.partner === undefined ? f : fly[f.partner]
       at(lead, t, p)
@@ -308,8 +344,12 @@ function butterflies(ctx, mats) {
       avoid(p, camera.position, .5, 1.05)
       p.y = Math.max(p.y, ctx.ground(p.x, p.z) + .18)
       at(lead, t + .1, a).sub(at(lead, t - .1, b))
-      q.setFromEuler(e.set(-.25 - .15 * beat, Math.atan2(a.x, a.z), .2 * Math.sin(t * 1.3 + f.seed), 'YXZ'))
-      mesh.setMatrixAt(i, m.compose(p, q, s.setScalar(.95 + .1 * (i % 2))))
+      let yaw = Math.atan2(a.x, a.z)
+      // A pair leaves together, on the leader's nerve.
+      const h = cover && sheltered(nerve[f.partner ?? i], cover)
+      if (h > 0) yaw = turnTo(yaw, takeCover(p, camera.position, h, 5, floor, f.seed), smooth(0, .3, h))
+      q.setFromEuler(e.set(-.25 - .15 * beat, yaw, .2 * Math.sin(t * 1.3 + f.seed), 'YXZ'))
+      mesh.setMatrixAt(i, m.compose(p, q, s.setScalar(h > .97 ? 0 : .95 + .1 * (i % 2))))
       motion.setXYZW(i, 1, f.phase, f.rate, .88)
     })
     touch(mesh)

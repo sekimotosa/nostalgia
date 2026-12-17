@@ -93,7 +93,7 @@ const dilateFragment = /* glsl */ `
 const quadVertex = 'out vec2 uvScreen; void main(){ uvScreen=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }'
 
 // Bounds of a variant from its batches (tree local, root at the origin).
-function measure(parts) {
+export function measure(parts) {
   let ymin = Infinity, ymax = -Infinity, r = 0
   let cy0 = Infinity, cy1 = -Infinity, cr = 0
   for (const [name, b] of Object.entries(parts)) {
@@ -112,7 +112,7 @@ function measure(parts) {
 // above or below the horizon. The runtime card is cut into strips that follow
 // it, so little of a cedar's empty frame is ever shaded.
 export const BANDS = 8
-function profile(parts, m) {
+export function profile(parts, m) {
   const bands = new Float32Array(BANDS + 1)
   const reach = m.r * Math.tan(35 * Math.PI / 180)
   const span = m.ymax - m.ymin

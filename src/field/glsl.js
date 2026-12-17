@@ -22,7 +22,7 @@ vec4 fieldRand(float seed, float slot){
 // (xy, m/m of height) and the strength (z, 0..1).
 export const windGLSL = /* glsl */ `
 uniform sampler2D windNoise;
-uniform float summer;
+uniform float summer, squall;
 const vec2 WIND=vec2(${WIND.x.toFixed(4)},${WIND.y.toFixed(4)});
 vec3 gust(vec2 p){
   vec2 q=p-WIND*summer*3.4;
@@ -32,7 +32,7 @@ vec3 gust(vec2 p){
   float crest=.5+.5*sin(dot(q,WIND)*.78+e*5.);
   float strength=.1+.9*zone*crest*crest;
   vec2 side=vec2(-WIND.y,WIND.x)*(a.b-.5)*.9;
-  return vec3((WIND+side)*strength,strength);
+  return vec3((WIND+side)*(strength+squall*(.46+.23*crest)),mix(strength,1.,.5*squall));
 }
 `
 

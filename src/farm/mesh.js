@@ -1,3 +1,4 @@
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { oldWindow } from './window.js'
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, Mesh,
@@ -102,6 +103,7 @@ class Batch {
     this.tints = []
     this.indices = []
     this.seams = []
+    this.rounded = []
   }
   vertex(frame, [x, y, z], color, u, v) {
     this.positions.push(frame.x + x * frame.cos + z * frame.sin, y + frame.y,
@@ -127,6 +129,14 @@ class Batch {
       a.add(b).normalize()
       normals.setXYZ(first,a.x,a.y,a.z)
       normals.setXYZ(last,a.x,a.y,a.z)
+    }
+    // The formed metal pieces carry their own analytic normals, including
+    // the transition from the flat face to the lip.
+    for (const [start, field, sin, cos] of this.rounded) {
+      for (let i=0; i<field.count; i++) {
+        const x=field.getX(i), z=field.getZ(i)
+        normals.setXYZ(start+i,x*cos+z*sin,field.getY(i),z*cos-x*sin)
+      }
     }
     geo.computeBoundingSphere()
     const mesh = new Mesh(geo, material)
@@ -263,6 +273,19 @@ export class FarmBuilder {
   }
   box(mat, color, x, y, z, w, h, d) {
     this.prism(mat, color, x,y,z, new Vector3(w/2,0,0),new Vector3(0,h/2,0),new Vector3(0,0,d/2))
+  }
+  // Preserve the existing batches, weathering, reflections and cast shadows.
+  rounded(mat, color, x, y, z, w, h, d, radius, segments=1) {
+    const geo = new RoundedBoxGeometry(w,h,d,segments,radius)
+    const {position,normal,uv} = geo.attributes
+    const batch = this.batch(mat), tint = colorOf(color)
+    const base = batch.positions.length / 3
+    batch.rounded.push([base,normal,this.sin,this.cos])
+    for (let i=0; i<position.count; i++) {
+      batch.vertex(this,[x+position.getX(i), y+position.getY(i), z+position.getZ(i)],tint,uv.getX(i),uv.getY(i))
+      batch.indices.push(base+i)
+    }
+    geo.dispose()
   }
   beam(mat, color, a, b, w, d = w) {
     const along = new Vector3().fromArray(b).sub(new Vector3().fromArray(a)).multiplyScalar(0.5)

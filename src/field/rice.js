@@ -144,7 +144,7 @@ varying vec4 vTint;
 float hillDistance(){ return distance(root.xz,cameraPosition.xz)+.76*(look.z-.5); }
 `
 function uniforms(ctx) {
-  const u = { windNoise: { value: ctx.noiseTexture }, summer: ctx.time }
+  const u = { squall: ctx.weather?.wind ?? { value: 0 }, windNoise: { value: ctx.noiseTexture }, summer: ctx.time }
   for (const [k, c] of Object.entries(linear)) u[k] = { value: c }
   return u
 }

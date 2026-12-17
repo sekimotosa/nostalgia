@@ -7,16 +7,71 @@ import { surfaceHeight, forestMap, MAP_SPAN, MAP_SIZE } from '../ridges.js'
 import { bakeImpostors } from './impostor-bake.js'
 import { impostorField } from './impostor.js'
 
+// Village windbreaks are seen from below. Run a short, woody limb through
+// the crown, then distribute smaller sprays along and to either side of it.
+// On cedars the lowest boughs sag, with pendent side shoots and a rising tip.
+// The outer two rows of woodland use fewer forks, but still have a folded
+// midrib on every spray, so that turning sideways never loses a whole limb.
+function bough(bed, base, a, ray, width, roll, color, k, radius, cedar, village, index) {
+  const length = ray.length()
+  const side = polar(a + Math.PI / 2, 1)
+  const fork = ray.clone().multiplyScalar(.49)
+  fork.y += length * (cedar ? -.11 * (1 - k) : .11)
+  const elbow = base.clone().add(fork)
+  const solid = village || index % 5 === 0
+  if (solid) {
+    const thick = radius * (cedar ? .16 : .25) * (1 - .84 * k)
+    stem(bed.wood, [base, elbow], [thick, thick * .38], rgb(0xab9271), 3,
+      { phase: roll, baseAO: .52 })
+  }
+  const span = Math.min(width, length * 1.18)
+  const branch = (origin, direction, w, rotation, light, tile) => {
+    spray(bed.leaf, tile, origin, direction, w, color.clone().multiplyScalar(light),
+      rotation, { fold: w * .19, flex: .04, lift: 1.12 })
+  }
+  const tilt = Math.sin(roll)
+  if (cedar) {
+    if (!village) {
+      branch(base, ray, span, tilt * 1.12, 1, 6)
+      return
+    }
+    // Older lateral sprays point down, the younger ones point up and out.
+    const tip = ray.clone().sub(fork)
+    tip.y += length * (.04 + .12 * k)
+    branch(elbow, tip, span * .64, tilt * .7, 1.09, 6)
+    for (const s of [-1, 1]) {
+      const start = along(base, elbow, .46 + s * .2 * tilt)
+      const lateral = ray.clone().multiplyScalar(.5).addScaledVector(side, s * .32 * span)
+      lateral.y += length * (-.24 + .29 * k + .12 * s * tilt)
+      branch(start, lateral, span * .66, s * .93 + .39 * tilt, .92 + s * tilt * .1, 6)
+    }
+  } else {
+    // Stagger the shoots along the limb to break up the canopy in profile.
+    for (const s of [-1, 1]) {
+      const start = solid ? along(base, elbow, .54 + s * .28) : base
+      const outer = ray.clone().multiplyScalar(solid ? .63 : .84).addScaledVector(side, s * span * .27)
+      outer.y += length * (s * .18 + tilt * .14)
+      branch(start, outer, span * .7, s * .73 + tilt, 1 + .11 * s, s < 0 ? 4 : 5)
+    }
+    if (village) {
+      const outer = ray.clone().sub(fork).addScaledVector(side, tilt * .29 * span)
+      outer.y += length * .29
+      branch(elbow, outer, span * .63, tilt * .7, 1.16, index % 3)
+    }
+  }
+}
+
 // A complete 3D tree at the forest edge and around the secondary farmsteads.
 // A dark, denser lower crown avoids a row of brightly lit trunks in the distance.
-export function copse(ctx, bed, rng, x, z, height, conifer, village = false) {
+export function copse(ctx, bed, rng, x, z, height, conifer, kind = 'edge') {
+  const village = kind === 'garden', model = kind === 'model'
   const root = vec(x, ctx.ground(x, z) - .09, z)
   const top = root.clone().add(polar(rng() * tau, height * rng() * (conifer ? .042 : .13), height))
   const radius = height * (conifer ? .014 : .024)
   const tint = rgb(conifer ? 0xc7d7da : (rng() < .53 ? 0xe1f6d2 : 0xd1e7ef), range(rng, .61, 1.02))
   const lower = range(rng, .13, .33)
   stem(bed.wood, [root, along(root, top, lower), along(root, top, conifer ? .97 : .78)],
-    [radius * 1.28, radius, radius * .05], rgb(0xcab794), village ? 7 : 4, { baseAO: .28 })
+    [radius * 1.28, radius, radius * .05], rgb(0xcab794), village ? 11 : model ? 7 : 5, { baseAO: .28 })
   if (village) {
     const atHeight = h => {
       const t = (h + .09) / height
@@ -28,9 +83,11 @@ export function copse(ctx, bed, rng, x, z, height, conifer, village = false) {
     ctx.trunks.push({ x, z, radius, atHeight })
     ctx.block(x, z, radius * 2, radius * 2)
   }
-  const count = (conifer ? 40 : 23) * (village ? 2 : 1)
+  const count = (conifer ? 40 : 23) * (village || model ? 2 : 1)
   const spread = height * (conifer ? range(rng, .13, .22) : range(rng, .34, .55))
-  if (conifer) {
+  // Keep the six models shared between the outer forest and its baked atlas
+  // unchanged. These trees always stand outside the walkable valley.
+  if (conifer && model) {
     const base = along(root, top, lower - .034)
     const crown = top.clone().sub(base)
     for (let i = 0; i < 3; ++i) {
@@ -44,9 +101,14 @@ export function copse(ctx, bed, rng, x, z, height, conifer, village = false) {
     const l = spread * (conifer ? (1 - k) ** .67 : 1 - k ** 4) * range(rng, .68, 1.16)
     const direction = polar(a, l, height * (conifer ? range(rng, -.06, .086) + .057 * k : range(rng, .07, .26)))
     const color = tint.clone().multiplyScalar(.43 + .85 * k)
-    spray(bed.leaf, conifer ? 6 : 4 + (i % 2), base, direction,
-      direction.length() * range(rng, .81, 1.24), color, rng() * tau,
-      { arch: village && !conifer ? .36 : 0, flex: .042, lift: 1.35 })
+    // Keep the scene RNG sequence identical down to the last garden shrub.
+    const width = direction.length() * range(rng, .81, 1.24), roll = rng() * tau
+    if (model) {
+      spray(bed.leaf, conifer ? 6 : 4 + (i % 2), base, direction, width, color, roll,
+        { arch: !conifer ? .36 : 0, flex: .042, lift: 1.35 })
+    } else {
+      bough(bed, base, a, direction, width, roll, color, k, radius, conifer, village, i)
+    }
   }
   return root
 }
@@ -56,18 +118,18 @@ export function copse(ctx, bed, rng, x, z, height, conifer, village = false) {
 // Within GEOMETRY metres of the eye they are real instanced geometry with the
 // grove materials; further out, octahedral impostors baked from the very same
 // meshes (impostor*.js) dither in over the last FADE metres.
-const GEOMETRY = 64, FADE = 12
+export const GEOMETRY = 64, FADE = 12
 const bench = { ground: () => 0, trunks: [], block() {}, random }
-const parts = make => { const b = { wood: new Batch(), leaf: new Batch(), petal: new Batch() }; make(b); return b }
+export const parts = make => { const b = { wood: new Batch(), leaf: new Batch(), petal: new Batch() }; make(b); return b }
 // Sugi plantation trees: dense narrow cones, the trunk bare below.
 // Broadleaf: konara/kunugi-like secondary woodland, and the woodland copse.
-const VARIANTS = [
-  { name: 'sugi-a', cedar: true, height: 20, make: b => copse(bench, b, random(31), 0, 0, 20, true, true) },
-  { name: 'sugi-b', cedar: true, height: 23, make: b => copse(bench, b, random(57), 0, 0, 23, true, true) },
-  { name: 'sugi-c', cedar: true, height: 17, make: b => copse(bench, b, random(83), 0, 0, 17, true, true) },
+export const VARIANTS = [
+  { name: 'sugi-a', cedar: true, height: 20, make: b => copse(bench, b, random(31), 0, 0, 20, true, 'model') },
+  { name: 'sugi-b', cedar: true, height: 23, make: b => copse(bench, b, random(57), 0, 0, 23, true, 'model') },
+  { name: 'sugi-c', cedar: true, height: 17, make: b => copse(bench, b, random(83), 0, 0, 17, true, 'model') },
   { name: 'nara', cedar: false, height: 12, make: b => broadleaf(bench, b, random(301), 0, 0, 12, 6.4, .27, { detail: false, tint: 0xd7eed5, low: .36 }) },
   { name: 'kunugi', cedar: false, height: 10.5, make: b => broadleaf(bench, b, random(977), 0, 0, 10.5, 5.6, .24, { detail: false, tint: 0xeaffce, low: .3 }) },
-  { name: 'zoki', cedar: false, height: 10, make: b => copse(bench, b, random(4242), 0, 0, 10, false, true) }
+  { name: 'zoki', cedar: false, height: 10, make: b => copse(bench, b, random(4242), 0, 0, 10, false, 'model') }
 ]
 const CEDARS = [0, 1, 2], BROADLEAVES = [3, 4, 5]
 
@@ -94,7 +156,7 @@ function sightline(map) {
   })
 }
 
-function plant(ctx, models) {
+export function plant(ctx, models) {
   const rng = random(9071)
   const map = forestMap()
   const visible = sightline(map)
@@ -137,15 +199,42 @@ function plant(ctx, models) {
   return new Float32Array(out)
 }
 
+// The free camera can travel past the valley. A disc of radius GEOMETRY
+// intersects at most 3 x 3 cells. Sum the nine largest cells per variant
+// for a safe bound on instance count without allocating the entire forest.
+export function forestGrid(trees, variants) {
+  const cells = new Map()
+  const key = (x, z) => x + z * 1024
+  for (let i = 0; i < trees.length / 8; i++) {
+    const o = i * 8
+    const id = key(Math.floor(trees[o] / GEOMETRY), Math.floor(trees[o+2] / GEOMETRY))
+    if (!cells.has(id)) cells.set(id, { ids: [], counts: new Uint32Array(variants) })
+    const cell = cells.get(id)
+    cell.ids.push(i)
+    cell.counts[trees[o+5]]++
+  }
+  const sizes = [...cells.values()]
+  const capacity = Array.from({ length: variants }, (_, v) =>
+    Math.max(1, sizes.map(c => c.counts[v]).sort((a,b) => b-a).slice(0,9).reduce((a,b) => a+b,0)))
+  function visit(position, add) {
+    const x = Math.floor(position.x / GEOMETRY), z = Math.floor(position.z / GEOMETRY)
+    for (let i = x-1; i <= x+1; i++) for (let j = z-1; j <= z+1; j++) {
+      const cell = cells.get(key(i,j))
+      if (!cell) continue
+      for (const id of cell.ids) {
+        const o = id * 8, dx = trees[o] - position.x, dz = trees[o+2] - position.z
+        if (dx*dx + dz*dz <= GEOMETRY*GEOMETRY) add(o)
+      }
+    }
+  }
+  return { capacity, visit }
+}
+
 // Real geometry for the trees near the eye, refreshed as the walker moves.
 function nearTrees(ctx, materials, models, trees) {
-  const near = []
-  for (let i = 0; i < trees.length / 8; i++) {
-    const x = trees[i * 8], z = trees[i * 8 + 2]
-    if (Math.max(Math.abs(x) - 60, Math.abs(z) - 70, 0) < GEOMETRY + 2) near.push(i)
-  }
+  const grid = forestGrid(trees, models.length)
   const meshes = models.map((m, v) => {
-    const capacity = Math.max(1, near.filter(i => trees[i * 8 + 5] === v).length)
+    const capacity = grid.capacity[v]
     return Object.entries(m.parts).filter(([, b]) => b.indices.length).map(([part, b]) => {
       const mesh = new InstancedMesh(b.finish(), materials[part], capacity)
       mesh.name = 'grove/forest/' + m.name + '/' + part
@@ -165,10 +254,8 @@ function nearTrees(ctx, materials, models, trees) {
     if (camera.position.distanceToSquared(last) < .25) return
     last.copy(camera.position)
     const counts = models.map(() => 0)
-    for (const i of near) {
-      const o = i * 8, v = trees[o + 5]
-      const dx = trees[o] - camera.position.x, dz = trees[o + 2] - camera.position.z
-      if (dx * dx + dz * dz > GEOMETRY * GEOMETRY) continue
+    grid.visit(camera.position, o => {
+      const v = trees[o + 5]
       p.set(trees[o], trees[o + 1], trees[o + 2])
       q.setFromAxisAngle(axis, trees[o + 4])
       s.setScalar(trees[o + 3])
@@ -176,7 +263,7 @@ function nearTrees(ctx, materials, models, trees) {
       tint.setScalar(trees[o + 6])
       for (const mesh of meshes[v]) { mesh.setMatrixAt(counts[v], matrix); mesh.setColorAt(counts[v], tint) }
       counts[v]++
-    }
+    })
     meshes.forEach((list, v) => list.forEach(mesh => {
       mesh.count = counts[v]
       mesh.visible = counts[v] > 0
@@ -205,13 +292,16 @@ export function woodland(ctx, materials) {
   const rng = ctx.random(2205)
   const step = ctx.low ? 4.74 : 4.1
   for (let side = 0; side < 4; ++side) {
-    const bed = patch(ctx, materials, 'woodland-' + side)
     const alongX = side < 2, sign = side % 2 ? 1 : -1
+    // Tighter culling across the long tree lines, with one bed for both
+    // rows at a given position. Keep whole crowns together for shadows.
+    const beds = [0,1,2,3].map(i => patch(ctx, materials, 'woodland-' + side + '-' + i))
     const extent = alongX ? 68 : 57
     for (let row = 0; row < 2; row++) {
       const half = (alongX ? 57 : 68) + row * step
       for (let i = -half; i < half; i += step * range(rng, .76, 1.17)) {
         const edge = i + rng() * step
+        const bed = beds[edge < -33 ? 0 : edge < 0 ? 1 : edge < 33 ? 2 : 3]
         const dist = extent + row * step + range(rng, .61, 4.31)
         const x = alongX ? edge : dist * sign, z = alongX ? dist * sign : edge
         const conifer = rng() < .49 + .44 * ctx.noise(x * .061, z * .067)
@@ -222,12 +312,15 @@ export function woodland(ctx, materials) {
         const root = copse(ctx, bed, rng, x, z, h, conifer)
         for (let j = 0; j < 5; j++) {
           const v = polar(j * 2.39, range(rng, 1.2, 3.6), range(rng, 1.3, 4.04))
-          spray(bed.leaf, 5, root, v, 3.3, rgb(0xb2cdb9, range(rng, .45, .99)),
-            rng() * tau, { lift: 1.07 })
+          // Three-dimensional undergrowth at the player's eye height.
+          const color = rgb(0xb2cdb9, range(rng, .45, .99)), roll = rng() * tau
+          spray(bed.leaf, 5, root, v, 2.4, color, roll, { arch: .37, lift: 1.07 })
+          const low = v.clone().multiplyScalar(.49).add(polar(roll, .95))
+          spray(bed.leaf, 4, root, low, 1.71, color, roll + 1.46, { fold: .28, lift: .9 })
         }
       }
     }
-    bed.finish({ shadowDistance: 28 })
+    for (const bed of beds) bed.finish({ shadowDistance: 28 })
   }
   forest(ctx, materials)
 }

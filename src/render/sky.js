@@ -26,7 +26,14 @@ const fragmentShader = /*glsl*/`
     vec3 r=normalize(ray);
     float mu=max(0.,dot(r,cloudSun));
     vec3 sky=skyColor(r,cloudSun);
-    sky+=vec3(1.,.91,.76)*(pow(mu,2000.)*6.2+smoothstep(.999943,.999977,mu)*260.);
+    vec3 disk=vec3(1.,.91,.76)*daySun*(pow(mu,2000.)*6.2+smoothstep(.999943,.999977,mu)*260.);
+    // A grey deck (render/weather.js) veils the blue and all but hides the disk.
+    if(weatherOvercast>.002){
+      vec2 deck=deckAt(r);
+      sky=mix(sky,deckColor(r,deck),deck.y);
+      disk*=pow(1.-deck.y,3.)*(1.-deck.x);
+    }
+    sky+=disk;
     vec4 cloud=fromEye>.5 ? texture2D(cloudEye,gl_FragCoord.xy/eyeSize) : clouds(cameraPosition,r,.012,16);
     gl_FragColor=vec4(sky*cloud.a+cloud.rgb,1.);
   }

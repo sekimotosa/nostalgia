@@ -2,6 +2,7 @@ import * as T from 'three'
 import { riverX, riverRadius, waterLine, waterSlope } from '../land.js'
 import { dx, columns, rows, originZ, halfWidth } from './channel.js'
 import { sunDirection } from '../render/sky.js'
+import { onSun } from '../render/time-of-day.js'
 import { registerSunMask } from '../render/sunmask.js'
 import { bakeCaustics, tile, loop, size, frames } from './caustics-bake.js'
 
@@ -166,8 +167,14 @@ export function makeCaustics(ctx,flowTexture){
   river.needsUpdate=true
   const sources=new T.DataTexture(new Float32Array(16*4),16,1,T.RGBAFormat,T.FloatType)
   sources.needsUpdate=true
-  const refract=Math.hypot(sunDirection.x,sunDirection.z)/1.333
-  const shift=new T.Vector2(-sunDirection.x,-sunDirection.z).normalize().multiplyScalar(refract/Math.sqrt(1-refract*refract))
+  const shift=new T.Vector2()
+  // Refracted sunlight: the bed pattern slides this far per metre of depth.
+  const aim=()=>{
+    const refract=Math.hypot(sunDirection.x,sunDirection.z)/1.333
+    shift.set(-sunDirection.x,-sunDirection.z).normalize().multiplyScalar(refract/Math.sqrt(1-refract*refract))
+  }
+  aim()
+  onSun(aim)
   const uniforms={
     causticsMap:{value:map}, causticsRiver:{value:river}, causticsFlow:{value:flowTexture},
     causticsSources:{value:sources}, causticsTime:ctx.time,

@@ -88,3 +88,207 @@ Culling and performance follow after these land.
 - 診断の再現：素材識別は PRE で各素材の dithering_fragment の後に `if(負 or NaN) gl_FragColor=vec4(1000.,id,0.,1.)` を挿入し、POST で film.hdr を読み G/R*1000 で id を復元（MSAA で値が薄まるため比で読む）。プローブの原因は POST で probe.update を繰り返しつつメッシュの半分を非表示にする二分探索。
 - 橋から見下ろした川の白い斑点：泡の合成を外しても残るため雲の映り込みと判明。
 - 最終確認（第5回）：npm test 15件成功、npm run build 成功。高設定 1440×810 の25枚 test-results/r5-final/、低設定 960×540 の19枚 test-results/r5-final-low/（walk・wade・splash・stride を含む）。すべて終了コード 0、Chromium エラーなし、HDR の負画素・非有限画素 0。未コミット。
+
+## 2026-12-15 第6回（Claude）中断時点
+
+- 開始時 HEAD a452589、想定外の変更なし。ユーザーの指示で途中停止。詳細と次の手順は HANDOFF.md 冒頭「第6回の進捗」。
+- 実装：時刻（src/render/time-of-day.js 新規、現実1分＝3分、5:30〜18:45、13時は従来と同一になる係数）、腕時計 UI（src/ui/watch.js 新規）、遠景影の作り直し（far 230m＋wide 2.9km、山稜とインポスターが受ける、太陽が .36° 動くごと・時刻変更時に再描画）、環境光キューブの再焼き込み、雲の影の射影の uniform 化、空・雲・霧・水面・インポスター・山稜の色の時刻追従。
+- 変更ファイル：src/main.js、src/render/{clouds,cloud-glsl,sky,daylight,far-shadow,film}.js、src/ridges.js、src/grove/impostor.js、src/water/{index,paddy,sun,caustics}.js、src/fauna/stream-field.js、scripts/capture.mjs（@時刻の書式、書きかけ）、新規 src/render/time-of-day.js、src/ui/watch.js。
+- 検証：npm test 15件成功、npm run build 成功。変更後のブラウザ撮影はまだ（実行時エラーは未確認）。変更前の基準 test-results/r6-before-high/（11枚）。低画質の基準は未作成。
+- 未着手：作業2（橋からの白い斑点）、3（歩行中のちらつき）、4（描画負荷）、5（新海誠作品の空気感）、REF_INFO2 のマジックアワーと人工の明かり。
+
+## 2026-12-15 第6回 Astra レビュー指摘の修正（Claude、daylight.js 担当）
+
+- 指摘：rebake が lastProbe=-Infinity にした直後、ミラーが視野内なら同じフレームで capture がもう一度プローブの6面を描く（二重描画）。rebake は PMREMGenerator を毎回作って破棄しており、そのたびにブラー・GGX のシェーダを作り直していた疑い。
+- 対応（src/render/daylight.js のみ）：rebake と capture を capture(bake) に統合。6面の描画は1フレーム1回。bake のときだけ同じ6面から PMREM を更新し、ミラーもその描画で更新済みとする（lastProbe=t）。PMREMGenerator は1つを使い続け、fromCubemap(…, environment) で同じ出力先を上書き（シェーダの再コンパイルと確保・破棄をなくす）。ミラーの envMap の設定は初回限定のフラグをやめ、envMap が未設定なら設定する形に。
+- 計測：作業ツリーを /tmp/r6d/tree に複製し、daylight.js だけを差し替えた2版を /tmp/r6d/dist-before・dist-after にビルド、127.0.0.1:47311 で配信。/tmp/r6d/tree/spike.mjs が自然経過を早送り（1フレーム .004 時間）しつつ、フレームごとの時間・probe.update 回数・遠景影の描画回数・新規シェーダ数を記録。
+
+## 2026-12-15 第6回 再開（Claude-a、Astra の指示）
+
+- 担当：撮影スクリプト、変更前の基準、時刻 UI・影・空、夕景・明かり・夏らしさ、テスト。水・ちらつき・描画負荷は claude-b（水のファイルは触らない）。作業用 /tmp/r6c/。
+- capture.mjs の `名前@時刻` を修正。ridges.js の GLSL 予約語 `cast` によるシェーダ失敗を修正（変更後の撮影で初めて判明）。
+- 低画質の変更前基準 test-results/r6-before-low/（HEAD を git worktree で取り出してビルド）。高画質の変更後 test-results/r6-a-high/ は 13時で変更前と PSNR 44〜56dB、差は森のインポスターの遠景影だけ。
+- 空：物理の単一散乱から「調整済みの空への色の比」を作る方式（src/render/sky-model.js）。13時は厳密に同一。夕方は太陽側が橙、反対側が桃〜紫、日没後は天頂が深い青、雲は高い所ほど長く染まる。時刻は 4:30〜19:30。詳細は HANDOFF。
+- 明かり：src/render/lamps.js と窓の室内灯。19.25時の撮影で、窓・商店の蛍光灯・玄関・街灯が灯り、川面に映ることを確認。
+- 未解決：日没後の川面が水色に光る（水のシェーダの定数、claude-b に連絡）。
+
+## 2026-12-15 第6回 再々開（Claude 主担当、Astra の指示）
+
+- /tmp 消失（r6c・r6d の worktree とビルドは無い）。作業ツリーは中断時のまま。水・稲・grove/materials・water-check は別担当で編集しない。docs 変更・commit・push 禁止。
+- 予定：walk.mjs で歩行の高低・変更前後比較、時刻UI・空・影・ホタル・音・昼の点光源の負荷検証、daylight.js の環境光・ミラー更新統合の最終確認、テスト・ビルド。詳細と進捗は HANDOFF 冒頭。
+
+## 2026-12-15 第6回 再々開 水面担当（claude-b）
+
+- 再開：/tmp 消失。担当は水（src/water/）、稲 rice.js、grove/materials.js、scripts/water-check.mjs。優先は夕暮れの川の青緑の発光、夜の水たまりの金色、橋の白斑・泡・稲・葉のちらつきの途中変更の確認と負荷検証。詳細は HANDOFF 末尾「水面担当」。
+- 修正：daylight.js の段階描画でミラーの needsPMREMUpdate が立たず映り込みが更新されない欠陥。lamps.js は昼に点光源を外し夕方前に compileAsync で事前コンパイル。空の格子計算を1フレーム3行に分割（自然経過の最大 20.9→5.2ms）。scape.js の未定義変数（dayVoices ほか、実ブラウザ歩行で ReferenceError）を定義。capture.mjs は @時刻を後続カットの名前にも残す。
+- 歩行比較は test-results/r6-walk/<区間>-<画質>-<before|after>/（walk.mjs、frames.json に中央値）。作業場所 /home/sekimoto/projects/.nostalgia-r6/。
+- 夕暮れの川の青緑の発光を修正（scatter・泡・田水の silt を daySky/daySun に追従、13時は同一）。水たまりの夜の金色は環境光キューブ＋terrain の光沢泥が原因と確定、担当外のため主担当へ連絡（HANDOFF 末尾）。
+
+## 2026-12-15 第6回 再々開 水たまり底の金色（claude-c、Astra の指示）
+
+- 担当宣言：src/terrain.js のみ編集。水没した濡れ泥の鏡面（環境光キューブの街灯を谷のどこでも映す二重反射）を弱める。水面反射・縁の濡れた光沢・ミラーは維持。開始時 terrain.js は未変更。詳細は HANDOFF 末尾。
+- 修正（claude-c）：terrain.js に頂点属性 poolData（水たまりの水面からの泥の深さ）を追加し、水没部だけ鏡面（間接・直接）を 94% 弱める（深さ 0〜4mm で立ち上げ。水中の泥と水は屈折率が近く、鏡面はほぼ消えるのが物理的に正しい）。19.3時の水たまりの金色が消え、昼・夕の空の映り込み、縁の濡れた光沢、街灯とミラーは不変。比較 test-results/r6-puddle-low/compare/、数値 diff.txt。npm test 18件成功、両ビルドの撮影は終了コード 0。
+
+## 2026-12-15 第6回 再々開 街灯周りの四角い縁（claude-d、Astra の指示）
+
+- 開始：r6-puddle-low の 19.3時で街灯の周りに出る四角い縁の原因を調査（変更前から）。低画質の短い比較のみ。詳細は HANDOFF 末尾。
+- 橋の白斑は高画質 down で淡いつやに改善を確認。ちらつき・三角形数は HEAD と差なし。npm test 18件・build 成功。
+- 14:10 claude-d：ブルームの粗いミップ説は棄却（外しても四角が残る）。HDR の段階に四角は無く、film.js のハレーション／グローの細かいミップ（L1〜L2）の双線形拡大が有力。Bスプラインの読み方の2案を撮影中。
+- 14:55 claude-d 完了：街灯周りの四角い縁は film.js のハレーション（textureLod 1.7＝大半が bright の L2、20画素角）の双線形拡大が原因。L1 を3次Bスプライン（双線形4回）で読み、グロー 1.4 とハレーション 1.7 で共用する形に修正（取得 +2）。夕方は丸いにじみに、昼の差は雲の縁のみ（最大 19/255）、負荷差なし（比 0.97）、npm test 18件成功・build 成功。成果 test-results/r6-lampedge-low/。別件：昼のカットが直前のカットに依存（日なたが最大 98/255 違う、変更前から、担当外）。詳細は HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 稲・葉の alphaToCoverage A/B（claude-e、Astra の指示）
+
+- 開始：同じビルドで alphaToCoverage の有無を切り替え、稲・葉の領域に限ったちらつきを高画質の短い連続撮影で比較（視差は分離）。編集は rice.js・grove/materials.js・water-check.mjs と notes 追記のみ。詳細は HANDOFF 末尾。
+- 15:40 claude-e 完了：water-check.mjs に `ab:`（同じビルドで alphaToCoverage on/off、稲・葉の共通マスク上の二階差分、move＝視差あり／turn＝視差なし）を追加。高画質で start move 比 1.019・turn 1.056、reverse turn 1.13（on が同等〜悪い）。効果なしのため rice.js・grove/materials.js の alphaToCoverage を取り消し（HEAD と同一）。低画質・影・反射は元の経路に戻るだけ。npm test 18件・build 成功。成果 test-results/r6-a2c-high/（s1 は無効な試走、s2・s3 が本計測、s4-revert が取り消し後の確認）。
+
+## 2026-12-15 第6回 再々開 コードレビュー・単体テスト（claude-f、Astra の指示）
+
+- 15:15 開始：未コミット変更全体のレビューと tests/ への新規単体テスト追加のみ。ブラウザ起動なし。指摘は HANDOFF 末尾。
+- 15:18 claude-f 完了：tests/clock.test.js（時刻の分割ベイク＝即時ベイクと一致、急変で古いジョブを捨てる、通知の間引き、昼夕往復で13時に厳密に戻る）と tests/lamps.test.js（点光源の事前コンパイルの状態遷移、撮影は即時、ホタルの表示と bounding sphere、todo 1件）を追加。npm test 28件（成功27・todo 1、終了コード 0）。指摘6件（プローブ用の環境なし版が未コンパイル、点光源の追加後に PMREM を焼き直さない、日没後も影マップを描く、同じ時刻の決定で全焼き直し、分割ベイクの GC の山、昼もカエルのループが動く）の根拠と対策は HANDOFF 末尾。src は未編集。
+
+## 2026-12-15 第6回 再々開 claude-f 指摘の対処（claude-g、Astra の指示）
+
+- 開始：claude-f の指摘1〜6（HANDOFF 末尾）を検証・対処。編集は lamps.js・daylight.js・ui/watch.js・audio/scape.js・sky-model.js と関連テスト、notes 追記のみ。ブラウザ不使用（単体テスト・ビルド）。詳細は HANDOFF 末尾。
+- 15:28 claude-g 完了：指摘1 lamps.js で環境あり・なし（プローブ用）の2通りを事前コンパイル。2 点光源の参加後に ctx.refreshProbe（daylight.js）でプローブを1フレーム1面で焼き直し。3 日没後（day.sunColor=0）は影マップ（近距離・far・wide）を暗くなってから1回描いた後は描き直さない（森のインポスターの霞が影のマスクを読むため1回は描く、腕時計・初回・夜明けは全部描く）。4 腕時計を動かさずに決定しても setHours しない。5 sky-model の作業配列の使い回しは node 計測で効果なく見送り（元に戻した）。6 アマガエルのループを夜だけ再生。tests/lamps.test.js 更新、tests/night.test.js 新規。npm test 30件成功、ビルド成功（出力は .nostalgia-r6/fix-g/dist）。実ブラウザ未確認の項目は HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 遠景森林の描画効率（claude-h、Astra の指示）
+
+- 開始：src/grove/ のインポスターの透明画素・重複計算・不要な描画の削減。編集は src/grove/・専用テスト・計測スクリプト・notes 追記のみ。ブラウザは重い並行実行なし、数量は node で前後比較。詳細は HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 音の試作「あの夏、帰る時間」（claude-i、Astra の指示）
+
+- 15:55 開始：川瀬家の窓・縁側近くで立ち止まった時の一度だけの生活音（グラスを置く音）と、17時の集落スピーカーの短い時報＋山の残響を、URL パラメータ1つで有効化する試作。編集は src/audio/・専用テスト・試聴スクリプト・notes 追記のみ。ブラウザ不使用。詳細は HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 濡れた裸足の足跡の試作（claude-j、Astra の指示）
+
+- 15:56 開始：川から上がった後の数歩だけ残る濡れ跡（日なたから順に乾く）を ?wetsteps=1 で試作。通常起動は不変。編集は src/walk.js・足跡専用の新規ファイル・専用テスト・検証スクリプト・両 notes 末尾のみ。ブラウザは短い低画質のみ（重い並行実行なし）。/tmp は使わない。詳細は HANDOFF 末尾。
+- 15:58 claude-h：短冊は適用済み、仰角段階は未適用と確認。scripts/forest-cards.mjs（node でカード面積＝フラグメント数）。谷の縁では森のフラグメントの25〜44%がフェードで完全に消える近い木の無駄な描画。仰角段階の効果は1〜5%。
+- 16:00 claude-h：impostor.js にフェード済みカードの頂点での除外、低画質の早期ディザ、影パスの照明省略、仰角4段の帯幅を実装。node 計測で谷の中 −3〜5%、谷の縁 −27〜45% のフラグメント。npm test 30件・ビルド成功。低画質の前後撮影で画素一致を確認中。
+- 16:02 claude-h：低画質の前後撮影で PSNR 57〜84dB・差 0〜0.018% の画素（森の中の孤立画素）。仰角段階を外した版で原因を切り分け中。tests/forest-cards.test.js 3件追加。
+
+## 2026-12-15 第6回 再々開 縁側「夏の記憶」（claude-k、Astra の指示）
+
+- 16:03 開始：縁側に使いかけの蚊取り線香（陶器皿、燠、軒下で風に流れて消える薄い煙）と、可能ならラジオ体操カードを追加。編集は src/farm/engawa.js・専用新規ファイル・両 notes 末尾のみ。近景の低画質短い前後比較、出力は .nostalgia-r6/engawa-k/。詳細は HANDOFF 末尾。
+- 16:06 claude-i 完了：src/audio/homeward.js（新規）と index.js の配線2か所。`?homeward` のときだけ動的 import（通常起動は不変）。川瀬家の縁側付近で歩いて止まると家の奥でグラスを置く音が1回、17:00（自然経過でまたぐ／腕時計で17:00ちょうど）に遠い集落スピーカーの5音の時報と山の遅れた返し1回、飛ばした時刻は鳴らさず300秒以内は抑制。既存音・乱数系列は不変（試作前の差 1.5e-7）。tests/homeward.test.js 13件、npm test 46件成功、別出力ビルド成功。試聴 wav は test-results/r6-audio-i/（scripts/homeward-listen.mjs）。使い方・再現手順は HANDOFF 末尾。人の試聴は未。
+- 16:06 claude-j：src/wet-steps.js・tests/wet-steps.test.js（8件）・scripts/wetsteps-check.mjs を新規、walk.js は ?wetsteps=1 のときだけ動的 import。npm test 54件成功、専用出力 .nostalgia-r6/wet-j/dist にビルド（wet-steps は別チャンク）。低画質の撮影 test-results/r6-wetsteps-j/run1/ を実行中。
+- 16:06 claude-h：仰角段階は孤立画素を削るため不採用・取り消し。残す変更はフェード済みカードの除外・低画質の早期ディザ・影パスの照明省略。npm test 53件成功・ビルド成功。
+- 16:09 claude-h：西の縁の2画素は旧コードの迷い画素（ディザ値がちょうど0の画素で消えるはずの近いインポスターが残る）と特定。高画質の前後を2視点で撮影中。
+- 16:12 claude-k：engawa.js に蚊取り線香（小皿・燃え残りの渦巻き・灰）とラジオ体操カード、新規 engawa-summer.js に燠と風に流れる煙（流線、1描画、目だけ、9m 超で非表示）。近景の低画質撮影で見え方を調整中（test-results/r6-engawa-k/）。
+- 16:13 claude-h 完了：遠景森林の描画効率。採用＝近い木（52m 未満）のインポスターのカードを頂点で捨てる・低画質の早期ディザ・影パスの照明省略。不採用＝仰角段階の帯幅（孤立画素が削れる）。森のフラグメントは谷の中で不変、谷の縁で −24〜−44%。高画質の撮影は前後で画素まで一致、低画質は旧コードの迷い2画素が消えただけ。npm test 53件・ビルド成功。実ブラウザの比較手順は HANDOFF 末尾。
+- 15:40〜16:20：他担当（claude-b〜g）の修正を含む dist-final で再確認。夕方の撮影は意図した変更（川面・水たまり・灯りのにじみ）以外は一致。腕時計の決定ボタンが 960×540 で画面外に切れる UI 不具合を発見・修正（watch.js の CSS、文字盤を画面の高さ基準に）。wide 影は1回参照に（影の縁の見た目は不変）。scripts/ab-frames.mjs（交互描画の対比較）・imgdiff.mjs（PSNR と差分画像）を追加。負荷平均 25〜29 で高画質の歩行は1区間 20分超。
+- 16:15頃 claude-j：低画質撮影で舗装の上に左右交互の裸足の跡を確認（test-results/r6-wetsteps-j/run7/）。草の除外式・左足の裏面間引き・形・乾きの速さ・「踏んだ順に乾く」順序を修正。13時と8時（日陰との差）で run8 を実行中。
+- 16:23 claude-k 完了：蚊取り線香（燠・風に流れて消える煙）とラジオ体操カード。遠景 start は画素・描画数とも同一（三角形 +0.16%）、近景の差は追加物のみ。煙・燠・カードは目だけのレイヤーで 9/12/22m 超は非表示。npm test 58件成功、作業ツリー全体のビルド成功（専用出力）。成果 test-results/r6-engawa-k/。詳細は HANDOFF 末尾。
+- 16:30 claude-j 完了：?wetsteps=1 の濡れた裸足の足跡（src/wet-steps.js、walk.js は動的 import のみ）。低画質で左右交互の跡、縁・指からの乾き、踏んだ順・日なたから消える（親柱の影の部分だけ残る）、描画 +1、通常起動では読み込まないことを確認。npm test 58件成功、build 成功。成果 test-results/r6-wetsteps-j/（run8-13・run8-8・shade-9.5・run9）、再現手順は HANDOFF 末尾。既定は変えていない。
+
+## 2026-12-15 第6回 再々開 風の連動（claude-l、Astra の指示）
+
+- 17:09 開始：稲波の gust と同じ風を CPU で求め、風音・風鈴（余裕があれば短冊）に連動。編集は audio/index.js・scape.js・新規風モジュール・必要なら farm/fabric.js・テスト・notes 末尾のみ。ブラウザ不使用。詳細は HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 足跡と縁側の取り込み（claude-m、Astra の指示）
+
+- 17:10 開始：wet-steps を通常起動で有効化（?wetsteps=0 で無効）、川・水たまりでの足跡と撮影の決定性を確認。縁側の新規追加物の固定距離非表示・目だけ描画を方針（見えるなら残す、見えない時は視錐台で省く）に合わせ見直し。編集は walk.js・wet-steps.js・engawa.js・engawa-summer.js のみ。専用出力 .nostalgia-r6/merge-m/、成果 test-results/r6-merge-m/。詳細は HANDOFF 末尾。
+- 17:13 claude-m：足跡を通常有効化（walk.js で静的 import、?wetsteps=0 で無効）、水たまりに入った足も濡れて道に跡を残すように。tests/wet-steps.test.js 10件成功。walk.js の川の中のカメラ上下動が Math.random を使い撮影が非決定的な点を歩行担当向けに記録。
+- 17:14 claude-l：src/wind.js（CPU の稲波）を scape.js の風音（耳元の胴鳴り＋風上から近づく葉擦れ）と風鈴、fabric.js の風鈴の短冊に連動。field なしは従来と自動化がバイト一致。npm test 66件成功。
+- 17:15 claude-l 完了：風鈴は突風に集中して毎分約7回（旧16回、最長の無音約50秒）、葉擦れは風上から波頭とともに近づく。専用出力ビルド成功、npm test 66件成功。実ブラウザの試聴は未。詳細は HANDOFF 末尾。
+- 17:16 claude-m：縁側の煙・燠・カードの固定距離の非表示を画面上の大きさ（画素）による判定に置換（540行では従来と同等、高解像度ほど遠くまで残る）。燠は最小 1.25px＋被覆率で減光（点滅防止）、カードは最初のフレームでコンパイル。目だけの描画は反射・影で1画素未満のため維持。npm test 67件成功。次：専用出力のビルドと低画質の短いブラウザ確認。
+- 17:18 claude-m：専用出力 .nostalgia-r6/merge-m/dist-after（作業ツリー）・dist-before（縁側2ファイルだけ claude-k 完了時のもの）にビルド。新規 scripts/wetsteps-default-check.mjs（低 960×540：既定で川→道・道の水たまり→道の足跡、同じ手順の2回目と画素比較＝決定性、?wetsteps=0 との比較）を実行中。
+- 17:26 claude-m：足跡の既定有効をブラウザで確認（低画質、終了コード 0）。川→道で9枚・水たまり→道で6枚、水たまり内と縁には跡なし。同じ手順の2回目と画素一致（決定的）、?wetsteps=0 とは足を濡らさない撮影で画素一致・足跡のある撮影は跡の画素だけ差・描画 +1。成果 test-results/r6-merge-m/wetsteps/。次：縁側の前後比較。
+- 17:33 claude-m 完了：縁側の前後比較は 540行で5視点が画素同一・近景は燠の数画素のみ（PSNR 60〜64dB）、1440×810 でも 8/255 超の差なし。足跡は既定有効（?wetsteps=0 で無効）、川・水たまりの後に道へ跡、撮影は決定的。npm test 67件成功、ビルド成功（専用出力）。成果 test-results/r6-merge-m/、詳細・申し送りは HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 iPhone Safari 起動診断（claude-n、Astra の指示）
+
+- 17:37 開始：Safari が水色画面のままの原因特定用に、起動段階表示と失敗診断（index.html・main.js・新規 src/ui/boot.js）。`?diagnose=1` で詳細。成功時は消す。capture 画素維持。サーバー・ブラウザ不使用。専用出力 .nostalgia-r6/boot-n/、成果 test-results/r6-boot-n/。詳細は HANDOFF 末尾。
+- 17:42 claude-n 完了：起動の段階表示と失敗診断（index.html の通常スクリプト・src/ui/boot.js・main.js）。モジュール読込失敗・WebGL・空/地形/森などの準備・初回描画・contextlost を左下に小さく表示、成功で消える。`?diagnose=1` で所要秒・待ち件数・WebGL 能力（スタック・アドレスなし）。Safari の API 点検で問題なし。npm test 72件成功、専用出力ビルド成功。成果 test-results/r6-boot-n/。詳細は HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 iPhone の動的解像度と ?perf=1（claude-o、Astra の指示）
+
+- 17:56 開始：`?quality=mobile`（low ベース＋適応解像度）と `?perf=1`（FPS・内部解像度・描画回数/三角形・起動秒の小さな表示と履歴）。編集は main.js・render/resolution.js・専用 UI/テスト・notes 末尾のみ。サーバー・ブラウザ不使用。詳細は HANDOFF 末尾。
+
+## 2026-12-15 第6回 再々開 反射の描画負荷のレビュー（claude-p、Astra の指示）
+
+- 17:55 開始：反射の負荷（不要な再描画・静止時の無駄・頂点負荷）を既存ログから調査し、視点回転時の投影再利用を検討。編集は src/water/reflection.js と専用テスト・notes 末尾のみ。サーバー不使用。専用出力 .nostalgia-r6/refl-p/、成果 test-results/r6-refl-p/。詳細は HANDOFF 末尾。
+
+### 2026-12-15　Codex モバイル担当
+- claude-o の中断時点を確認。解像度制御と計測 UI の下書きあり。main.js は adaptiveResolution の import、描画ループの切り替え、計測 UI の接続が未完了のため mobile 指定で起動エラー。これらを統合し、復帰時・連続した低 FPS・再確保・撮影モードをテストする。
+
+### 2026-12-15　第6回再開　近景の枝葉（Codex trees）
+
+- 18:00 着手。杉に樹冠全高の板3枚、雑木に幹から生える幅広の板が残る。商店裏（19,-23,3.14,.57 と 29,-23,3.14,.43）、川瀬家の裏と林縁を変更前の test-results/astra/dist-before で撮影中。参照は docs/README.md と REF_INFO.md。担当は src/grove/ と関連テスト。
+
+### 2026-12-15 Codex 反射と川・空の起動
+
+- 反射担当で再開。iPhone の川の準備 27.5 秒、空と光の仕上げ 24 秒以上を受け、川の352ステップと雲の形状・ノイズをビルド時に事前計算し、圧縮資産から復元する。端末で復元できない場合や開発中は従来計算。Vite 設定と水・雲・専用テストを担当。モバイル担当が main.js の makeWater に await を追加。現状の低画質 start@19.25 では反射 161 万三角形、眼前 141 万（三角形数は GPU 時間ではない）。反射の視点回転中の再利用も別途検討。
+- Codex モバイル担当の進捗。?quality=mobile で low と同じ景物、初期画素数約25.6万、下限約6.4万、非表示復帰と 250ms のリサイズ待ちあり。?perf=1 の表示はタップで起動の内訳・計測履歴を再確認できる。モバイルのタッチ端末は左下の歩行パッドと別の指による視点ドラッグを併用できる。専用出力 test-results/astra/mobile/dist のビルド成功。Playwright（430×775、DPR 3、タッチ有効、サーバーなし）で検証中。
+
+### 2026-12-16 Codex 水・地形担当
+- 09:57 再開。REF_INFO3 の田水（現状は水面と風のさざ波のみ）に足元から伝わる波を加え、規則的な畦の形状を自然にする。前回中断した川・雲のビルド時圧縮と反射処理を検証。比較画像は test-results/water7/ 配下、専用出力のため共有 dist/ は上書きしない。
+
+### 2026-12-16　第7回　Codex 操作・画質担当
+- 再開直後に test-results/r7/dist-before/ に現作業ツリーをビルド（3.52秒）。前日の test-results/astra/mobile/report.json と check.log を確認。縦画面 430×775 の Chromium で2本指の移動＋視点、時計、履歴、キャンセルがエラーなしで完了。起動13秒、内部解像度377×679→188×340。端末実測ではない。
+- 予定は REF_INFO3 の自由視点（地形・歩行範囲制限を解除、Q下降・E上昇、解除時に初期位置へ）、タッチ操作、画質選択・途中変更。明示画質 URL・capture は開始メニューを飛ばす。表示と操作をサーバーなしで検証。
+
+### 2026-12-16　樹木・商店・電柱（Codex trees）
+- 09:57 再開。docs/REF_INFO3.md に合わせて森の立体感と描画量を両立させ、商店のアイスケース・室外機・電柱の角と手触りを改善する。昨日の樹木初版は高画質6視点で完走、start の目の描画が 1618081 → 1720435 三角形（+6.3%）。変更前は test-results/astra/dist-before と trees-before/、既存の近景改善を含む初版は dist-trees1 と trees-trees1/。
+
+### 2026-12-16　第7回　24時間時計と夜（Claude clock）
+- 開始：REF_INFO3 の24時間化・夜・天気による光量を担当。編集は time-of-day/sky-model/daylight/lamps/ui/watch/fireflies と関連テストのみ。出力は test-results/r7/clock/。詳細は HANDOFF 末尾。
+- 11:20 clock：24時間化（wrapHours、日付またぎの自然経過）、夜空の下限と夜の陸の環境光、窓の就寝・早起き（awake）、ホタルの減少（fliers）、天気の光量（greyness、ctx.weather 経由）、腕時計の午前／午後の折り返し、深夜の再計算省略。npm test 82件成功。撮影は test-results/r7/clock/（low-after・low-n3・watch-*）。
+### 2026-12-16　第7回　天気（Claude weather）
+- 開始：REF_INFO3 天気。初期 API src/render/weather.js（weatherUniforms・initWeather）と src/ui/weather.js を作成。main 担当が ctx 作成直後に initWeather(ctx,query,capture) を呼ぶ。詳細は HANDOFF 末尾。
+### 2026-12-16　第7回　夏の表現（Claude summer）
+- 開始：REF_INFO3 夏の表現・陽炎。film.js と新規 summer モジュール・テストのみ編集。詳細は HANDOFF 末尾。
+- 12:30 clock：夕方のゴールデンアワーの色付け（低い空と空気を太陽側は琥珀・反対はばら色、上空を深く、13時は不変）、夜の高画質撮影、天気（overcast=1）の光量撮影。npm test 89件成功、ビルド成功。成果は test-results/r7/clock/（high-after・dusk-before/dusk-golden2・weather・watch-*）。残り：天気担当との結線確認、通常モードの夜明け、星・月（空本体の担当）、森のインポスターの曇り時の減光（森の担当）。
+- 12:xx weather：雲の層（deckGLSL、曇・雨）、雨（rain.js：ワールド固定の雨粒・跳ね・雨のカーテン5枚）、強風で雲が速く流れる、天気変化でプローブ焼き直し。tests/weather.test.js 7件成功。撮影 test-results/r7/weather/low-a3。
+- 12:00 summer：summer.js・tests/summer.test.js 作成、film.js に統合。低画質で on/off 比較（test-results/r7/summer/low-on・low-off・dbg-*）。空が深く、葉と日向が鮮やかに、夕方は暖色⇔青紫。塵の明るさモデルを修正中。
+
+### 2026-12-17 水と畦（Codex water）
+- 再開。昨日の田水計算は未接続で walk.js 側は着地時に未定義メソッド呼出あり。水面・降雨・強風と接続し、ベイク検証を継続。
+
+### 2026-12-17 第8回 UI担当
+- 本日比較元 test-results/r8/dist-before 作成。未接続だった天気の初期化とキー解除を統合。自由視点・画質・天気・24時・モバイルを test-results/r8/ui で動作確認中。
+
+### 2026-12-17 第8回　商店・電柱・樹木（Codex village）
+- 13:02 再開。前回の商店・電柱の基準画像 test-results/astra/objects-before-{low,high} と今朝の test-results/r8/dist-before を参照。アイスケースと室外機の外板・電柱の金物・森林の自由視点を確認中。
+
+### 2026-12-17 第8回 夏の表現・陽炎・光る埃（Claude summer）
+- 13:37 再開。昨日の test-results/r7/summer/（high-off は 18.3 撮影途中で中断）と現状コードを確認。編集は src/render/film.js・summer.js・tests/summer.test.js のみ。基準 test-results/r8/dist-before、出力 test-results/r8/summer/。サーバーなし route.fulfill 撮影で晴天昼・夕・曇雨抑制を短く前後比較。
+
+### 2026-12-17 第8回 天気と音の連携（Claude sound）
+- 着手。雨音・強風・曇雨での蝉や風鈴の反応、晴れで元に戻す。homeward（生活音・時報）を既定で有効・?homeward=0 で無効。編集は src/audio/（surface.js 除く）と専用テスト。出力 test-results/r8/sound/。詳細は HANDOFF 末尾。
+
+- 12/17 water進捗：田水の浅水波（96²、6cm格子、30Hz、休止あり）に着地フックを接続、silt・傾斜を田水シェーダへ。雨の水面3種に細かい波紋、土の濡れ、田・畦草と稲の強風、夜のホタル反射の分離対策。新規 tests/paddy-waves.test.js 成功。低画質で実ブラウザ歩行、田に入り waveArea.z=0.1736 を確認。比較は test-results/r8/water/（check.mjs の rain は撮影時固定で晴れに戻るため無効、rain.mjs で別途確認）。
+
+### 2026-12-17 第8回 UI・天気・時計・音・水の引継ぎ（Claude finish）
+- 14:17 着手：中断した UI・天気・時計・音・水を仕上げる。音の作りかけ（雨・強風・蝉と風鈴・晴れ復帰・homeward 既定有効）を優先し、画質・自由視点・スマホ操作・天気・24時・田水の波・雨と濡れを実ブラウザで短く確認。出力 test-results/r8/play/。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第8回 村・夏の引継ぎ（Claude look）
+- 14:20 着手：Codex village・Claude summer の中断作業を引継ぎ。担当 src/props・src/grove・src/farm・film.js・summer.js・専用テスト。出力 test-results/r8/look/。
+
+### 2026-12-17 第8回 描画技術の解説と検証計画（Claude guide）
+- 14:19 着手：REF_INFO3 の質問に答える notes/RENDERING.md（描画技術・GPU/CPU・スマホ・水生生物・マップの広さ・操作/画質/診断・夏の表現の参考資料との違い）を作成。コード変更・ブラウザなし。出力 test-results/r8/guide/。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第8回 全体歩行・前後比較（Claude walk）
+- 14:18 着手：dist-before（今朝）と新版の専用ビルド（test-results/r8/walk/）を高・低画質で同じコースを実キー歩行して比較。コード編集なし。詳細は HANDOFF 末尾。
+- 14:35 look：impostor.js の daySun 二重宣言（遠景の森が消える）を修正。
+- 14:22 finish 音：wind.js を稲波の強風項に追従（テスト修正）、homeward 説明更新、実ブラウザの OfflineAudioContext で混合レベル測定し雨 −3dB・強風を控えめに（雨の全体音量＝晴れと同じ −21dB、嵐 +2.7dB）。成果 test-results/r8/play/sound/。
+- 14:28 walk 再開：SIGTERM 中断から。daySun 修正後の作業ツリーで test-results/r8/walk/dist-b を作り直して比較する。
+- 15:20 guide 完了：notes/RENDERING.md を新規作成（描画技術の一覧と、GPU と CPU の分担、スマホの実測と限界・改善候補、水生生物、マップの広さと拡張の選択肢、夏の表現と参考資料の違い、操作・診断、検証計画）。専用ビルド test-results/r8/guide/dist（build.log）。参考資料2件は WebFetch の拒否で未照合。コード・docs は未変更。詳細は HANDOFF 末尾。
+- 14:33 walk：dist-b ビルド成功。フレーム固定の歩行 walk.mjs を作成。今朝の r8/dist-before は通常プレイで歩くと最初の着地で footfall 未定義の TypeError で描画が止まる（既知、水担当で対応済みのはず）。基準に r7/dist-before も追加し、新版・今朝・昨日 × 高低の6本を実行中。
+- 14:35 finish：雨・濡れ・田水の波・曇り・0時/夜明け・雨の夜を撮影（r8/play/scene/）。雨の夜のホタルを雨量で減らす（fireflies.js、雨なしは不変）。canvas の説明に F/Q/E/R/T/G。スマホ UI・PC キー操作の実ブラウザ確認を実行中。
+- 15:05 look：アイスケース・室外機・電柱の前後確認（良好）。summer.js の空と葉のグレードを今朝寄りに戻し調整（白飛びなし）。自由視点の森の欠落は今朝と同等、村背後の淡い地面を調査中。
+- 15:30 look：村背後の淡いまだらは欠落でなく疎林の草地と確認。曇雨で夏表現が消えることを確認。tests/impostor-shader.test.js 追加。高画質前後を撮影中。
+- 15:50 look 完了：impostor.js の遠景の森の消失を修正、summer.js の鮮やかさを再調整、tests/impostor-shader.test.js 追加。npm test 109件成功。成果 test-results/r8/look/（sh-*.png）。
+- 14:55 walk：低画質 r7/新版とも完走・エラー0、draw ほぼ同じ、三角形 -5%。比較 test-results/r8/walk/sheet-low-r7-new.png。光る埃が空の前でも白点に見える件を HANDOFF に記録。高画質と今朝の版は実行中。
+- 15:19 Claude dust 着手：昼の埃が空の前で白点になる件。summer.js と tests/summer.test.js のみ。出力 test-results/r8/dust/。
+- 15:21 dust 節目：summer.js に空を背にした埃の減衰（太陽高度×視線仰角×背後の遮蔽を同じ影マップで3点確認）を実装、tests/summer.test.js に2件追加（9件成功）。test-results/r8/dust/build.sh で同一スナップショットから after（実装）と before（DUST_SKY.depth='0.'＝従来と同じ見た目）を構築。低画質 800×450 の歩行（13時・18.2時）を撮影中。
+- 15:31 finish 完了：音の作りかけは完成済みを確認し雨・強風を控えめに調整、wind.js の強風項追従、雨の夜のホタル減、canvas 説明追記。スマホ UI（タッチ・自由視点・時計・天気・画質切替と復元）完走、PC キー操作（WASD・F・Q/E・R・T・G）と ?homeward=0 確認、雨・田水・0時/夜明けを低高で撮影。npm test 111件成功。成果 test-results/r8/play/。申し送り：雨中のトンボ（air.js）、短冊の強風（fabric.js）。
+- 15:32 dust 節目：木の下から空を見上げる視点（19,-23,3.14,.57、低 800×450）で、埃なし参照（dustGain=0）との差を計測（dots.mjs）。昼13時：空の前の埃の加算輝度 before 1704→after 789（-54%）、木陰・葉の前 7491→6622（-12%）。18.2時は before と画素同一（夕方の逆光は不変）。案B（3点の平均）は空 -75% だが木陰 -48% で不採用、案A（3点の最小）を採用。歩行（13時・18.2時）撮影中。
+- 15:39 Claude dust 完了：summer.js に空を背にした昼の埃の減衰（太陽高度×視線仰角×影マップ3点で背後の遮蔽確認）。歩行 13時は空の白点だけ減り、18.2時は画素同一、描画数・三角形同一。木陰 -12%／空 -54%。npm test 111件成功、ビルド成功。成果 test-results/r8/dust/。
+- 15:43 walk 完了：新版 dist-b は高画質・低画質とも歩行を完走し、エラーは0。昨日の版と比べて draw +2%、三角形 -5%。今朝の版は最初の一歩の footfall 例外で停止する（新版で修正済み）。見た目の差は主に空・稲・川の色。まとめは test-results/r8/walk/SUMMARY.md。光る埃の白点を summer 担当に引き継ぐ。
+
+### 2026-12-17 第8回 統合・トンボと短冊（Claude final）
+- 15:43 着手：雨・強風中のトンボ（air.js）と強風時の風鈴の短冊（fabric.js）を改善し、統合状態で npm test・専用ビルド（test-results/r8/final/）・短い実ブラウザ比較。最後に両 notes の総括と RENDERING.md の陳腐化修正。詳細は HANDOFF 末尾。
+- 15:45 final 節目：air.js（雨・強風でトンボとチョウが視点から離れて草むらへ避難、晴天は同一）、fabric.js（強風で短冊・洗濯物・氷旗が持ち上がり速くはためく、短冊は squall を wind.js に渡す、強風0は同一）、tests/weather-fauna.test.js 3件。npm test 114件成功、専用ビルド test-results/r8/final/dist 成功。前後撮影中。
+- 15:52 final 検証（低・13時、route.fulfill、before＝dist-base／after＝dist、終了コード0・エラー0）：晴天は前後でバイト同一または PSNR 101.6dB、描画数・三角形数・虫の数は同一。強風だけではトンボ 17/29 が残る。雨＋強風ではトンボ 0/29・チョウ 0/4、短冊は約40°持ち上がる（sheet-bell.png）。晴れに戻すと全数が戻る。成果 test-results/r8/final/。
+- 15:53 final 完了（未コミット）：air.js・fabric.js・tests/weather-fauna.test.js。統合状態で npm test 114件成功、production build 成功（test-results/r8/final/dist）。RENDERING.md の古くなった記述（風と布、虫の雨宿り、7.1 の状態、10章）を修正。HANDOFF 冒頭の第8回の案内を更新。
+- 第8回の総括：全担当が完了、すべて未コミット。今朝の版にあった歩くと停止する不具合は直り、新版は高画質・低画質ともエラーなしで歩ける（walk）。未検証：実機の GPU とスマホの速さ、人の耳での試聴、通常プレイで天気が変わる途中の見た目、高画質での再読み込み、陽炎と埃の実機での見え方、参考資料の照合。詳細は HANDOFF 末尾の「第8回の総括」。

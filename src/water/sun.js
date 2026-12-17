@@ -1,7 +1,8 @@
 import { cloudMaskGLSL, cloudMaskUniforms } from '../render/clouds.js'
 import { walkerMaskGLSL } from '../render/walker-shadow.js'
 import { sunUniforms } from '../render/sunmask.js'
-import { farShadowGLSL, farShadowUniforms } from '../render/far-shadow.js'
+import { farShadowGLSL, farShadowDeclGLSL, farShadowUniforms } from '../render/far-shadow.js'
+import { dayUniforms } from '../render/time-of-day.js'
 
 // Water is composited after the scene. Reuse the main directional shadow
 // texture, rather than lighting foam, spray and glitter through solid roofs.
@@ -13,9 +14,9 @@ export const waterSunGLSL=/*glsl*/`
   uniform vec3 walkerBase,walkerSide,walkerSun;
   uniform vec4 walkerStep;
   uniform vec2 walkerLateral;
-  uniform highp sampler2DShadow farSunDepth;
-  uniform mat4 farSunMatrix, nearSunMatrix;
-  uniform float farSunTexel, farSunOn;
+  ${farShadowDeclGLSL}
+  uniform vec3 daySun;
+  uniform vec4 daySky;
   ${walkerMaskGLSL}
   ${farShadowGLSL}
   float surfaceSun(vec3 p){
@@ -35,7 +36,7 @@ export function surfaceLight(ctx){
   const shadow=ctx.sunShadow
   const {walkerBase,walkerSide,walkerSun,walkerStep,walkerLateral}=sunUniforms
   return {
-    ...cloudMaskUniforms, walkerBase, walkerSide, walkerSun, walkerStep, walkerLateral, ...farShadowUniforms,
+    ...cloudMaskUniforms, walkerBase, walkerSide, walkerSun, walkerStep, walkerLateral, ...farShadowUniforms, ...dayUniforms,
     sunDepth:{value:null},sunProjection:{value:shadow.matrix}
   }
 }

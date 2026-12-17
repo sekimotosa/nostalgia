@@ -1,12 +1,14 @@
 import { deckOcclusion } from './deck.js'
 import * as T from 'three'
 import { riverX, waterLine, waterSlope, puddles } from '../land.js'
-import { createChannel, columns, rows, tick, dx, originZ, halfWidth, boulders } from './channel.js'
+import { warmChannel, riverBytes, columns, rows, tick, dx, originZ, halfWidth, boulders } from './channel.js'
+import { initialState } from '../initial-state.js'
 import { sunDirection } from '../render/sky.js'
 import { reflection } from './reflection.js'
 import { waterSunGLSL, surfaceLight } from './sun.js'
 import { makeCaustics, wadeGLSL } from './caustics.js'
 import { rippleMap } from './ripples.js'
+import { rainRings } from './rain-rings.js'
 import { makePaddy } from './paddy.js'
 import { makeFlotsam } from './flotsam.js'
 
@@ -35,6 +37,7 @@ const fragmentShader=/*glsl*/`
   uniform vec3 sun;
   ${waterSunGLSL}
   uniform float elapsed;
+  ${rainRings}
   varying vec3 world;
   varying vec2 streamUV;
   varying vec4 projected;
@@ -48,13 +51,13 @@ const fragmentShader=/*glsl*/`
   }
   ${wadeGLSL('wadeSources')}
   float near=1.;
+  uniform float debugMode;
   #ifdef STREAM
   uniform sampler2D surfaceMap;
   uniform sampler2D ripple;
   uniform sampler2D wakeMap;
   uniform vec4 stones[STONES];
   uniform float flowGain;
-  uniform float debugMode;
   // Per-pixel state of the current, read once and shared by the three
   // height evaluations of the finite-difference normal.
   vec2 drift; vec2 along; float speed; float chop;
@@ -169,18 +172,40 @@ const fragmentShader=/*glsl*/`
       float h0=heightAt(p);
       vec3 n=normalize(vec3(h0-heightAt(p+vec2(e,0.)),e,h0-heightAt(p+vec2(0.,e))));
     #endif
+    n=normalize(n-vec3(rainSlope(p,footprint),0.).xzy);
     float incidence=clamp(dot(V,n),.001,1.);
-    float fresnel=.044+.946*pow(1.-incidence,4.44);
     vec3 reflectedRay=reflect(-V,n);
     vec2 tc=projected.xy/projected.w*.5+.5;
     vec3 delta=(mat3(viewMatrix)*(reflectedRay-vec3(-V.x,V.y,-V.z)));
-    tc+=vec2(-delta.x,delta.y)*.29*min(1.,7./waterDepth);
-    // The mirror is rendered at a fraction of the screen: a small tent filter
-    // hides its texels, as a real surface's micro-ripples would.
-    vec2 texel=.85/vec2(textureSize(mirrorMap,0));
+    #ifdef STREAM
+      // Clear water, F0 = .02: looking down from the bridge the bed shows
+      // through and a cumulus overhead is a faint sheen, not a milky patch.
+      float fresnel=.02+.98*pow(1.-incidence,5.);
+      // A tilted facet turns the reflected ray by twice its tilt, whatever
+      // the distance of what it sees: broken water breaks the cloud up.
+      tc+=vec2(-delta.x,delta.y)*(.29+.31*smoothstep(.0,.8,chop)*near)*min(1.,7./waterDepth);
+      // Rough water blurs the image as well as bending it.
+      vec2 texel=(.85+3.*chop*near)/vec2(textureSize(mirrorMap,0));
+    #else
+      float fresnel=.044+.946*pow(1.-incidence,4.44);
+      tc+=vec2(-delta.x,delta.y)*.29*min(1.,7./waterDepth);
+      // The mirror is rendered at a fraction of the screen: a small tent filter
+      // hides its texels, as a real surface's micro-ripples would.
+      vec2 texel=.85/vec2(textureSize(mirrorMap,0));
+    #endif
     vec2 rc=clamp(tc,.003,.997);
     vec3 reflected=.25*(texture2D(mirrorMap,rc+texel).rgb+texture2D(mirrorMap,rc-texel).rgb+
       texture2D(mirrorMap,rc+vec2(texel.x,-texel.y)).rgb+texture2D(mirrorMap,rc-vec2(texel.x,-texel.y)).rgb);
+    // Small reflected lights were sampled as four isolated copies in
+    // rough water. Fill in the tent centre as daylight falls.
+    if(daySun.g<.45){
+      vec3 centre=texture2D(mirrorMap,rc).rgb;
+      vec3 sides=texture2D(mirrorMap,rc+vec2(.7,0.)*texel).rgb+
+        texture2D(mirrorMap,rc-vec2(.7,0.)*texel).rgb+
+        texture2D(mirrorMap,rc+vec2(0.,.7)*texel).rgb+
+        texture2D(mirrorMap,rc-vec2(0.,.7)*texel).rgb;
+      reflected=mix(.25*reflected+.125*sides+.25*centre,reflected,smoothstep(.05,.45,daySun.g));
+    }
     float spec=max(0.,dot(reflectedRay,sun));
     vec2 shift=(mat3(viewMatrix)*vec3(n.x,0.,n.z)).xy;
     vec2 refraction=uv-shift*min(thickness,.5)*.71/max(waterDepth,.62);
@@ -190,7 +215,9 @@ const fragmentShader=/*glsl*/`
       float depth=clamp(thickness,0.,2.4);
       // Clear, faintly green water: tannin and algae take the blue first.
       vec3 trans=exp(-vec3(.74,.33,.39)*depth);
-      vec3 scatter=vec3(.03,.118,.088)*(.62+.38*sunlight);
+      // Light scattered back out of the water column: the sky's share and the
+      // sun's follow the hour (both 1 at 13:00), or the stream glows teal at dusk.
+      vec3 scatter=vec3(.03,.118,.088)*(.62*daySky.rgb+.38*sunlight*daySun);
       bed=bed*trans+scatter*(1.-trans);
       // Foam: an envelope carried by the current on the lattice, gathered
       // into lines along the streamlines, broken into drifting flecks.
@@ -221,21 +248,25 @@ const fragmentShader=/*glsl*/`
       float sparkle=mix(1.,.15+3.2*smoothstep(.18,.5,length(r.zw)),near*.85);
       float fs=.02+.98*pow(1.-max(dot(H,V),0.),5.);
       float glitter=lobe*fs*sparkle/(4.*max(dot(n,V),.08))*1.1;
-      vec3 surface=mix(bed,reflected,fresnel)+sunlight*glitter*vec3(1.,.96,.86);
+      vec3 surface=mix(bed,reflected,fresnel)+sunlight*glitter*vec3(1.,.96,.86)*daySun;
       // Thin froth lets the bed show; clumps catch the sun unevenly.
-      vec3 froth=vec3(.78,.84,.82)*(.3+.75*sunlight)*(.8+.32*fine);
-      surface=mix(surface,froth,foam*(.58+.3*lace));
+      // Shaded by its own bubbles, so a raft is not one flat white blot.
+      vec3 froth=vec3(.76,.82,.81)*(.3*daySky.rgb+.7*sunlight*daySun)*(.66+.5*fine*fine);
+      surface=mix(surface,froth,foam*(.46+.36*lace));
     #else
       // Muddy, shallow water: closer to Fresnel than a mirror, so bright
       // cumulus in a puddle keeps its modelling instead of clipping.
       vec3 surface=mix(bed*.73,reflected,min(.8,.07+fresnel));
-      surface+=sunlight*pow(spec,950.)*21.;
+      surface+=sunlight*pow(spec,950.)*21.*daySun;
     #endif
     gl_FragColor=vec4(mix(texture2D(bottom,uv).rgb,surface,smoothstep(0.,.008,thickness)),1.);
     #ifdef STREAM
     if(debugMode>.5)gl_FragColor=vec4(S.b*1.4,abs(procHeight(p))*300.,stoneA.z>0.?.5:0.,1.)*vec4(1.,1.,1.,1.)+vec4(0.,0.,wa.y*.5,0.);
     if(debugMode>1.5)gl_FragColor=vec4(drift*2.+.5,S.a,1.);
     if(debugMode>2.5){vec2 d=p-stoneA.xy;gl_FragColor=vec4(step(0.,dot(d,along)),step(0.,d.y),abs(procHeight(p))*300.,1.);}
+    #else
+    // Puddles: 1 the reflection alone, 2 the bed alone, 3 the mirror coordinates.
+    if(debugMode>.5)gl_FragColor=vec4(debugMode>2.5?vec3(rc,0.):debugMode>1.5?bed:reflected,1.);
     #endif
   }
 `
@@ -285,13 +316,10 @@ function wakeTexture(){
   return {texture:t, stones:stones.map(([x,z,r])=>new T.Vector4(x,z,r*.9,1))}
 }
 
-export function makeWater(ctx) {
+export async function makeWater(ctx) {
   const { camera,renderer }=ctx
   const scene=new T.Scene()
-  const flow=createChannel()
-  for(let i=0;i<92;i++)flow.step()
-  // Let the foam reach its steady trails before the first frame.
-  for(let i=0;i<260;i++){flow.step();flow.surface(tick)}
+  const flow=warmChannel(await initialState('river',riverBytes))
   ctx.flow=flow
   const field=new T.DataTexture(flow.encode(),columns,rows)
   field.minFilter=field.magFilter=T.LinearFilter
@@ -337,6 +365,7 @@ export function makeWater(ctx) {
   const light=surfaceLight(ctx)
   const common={
     resolution:{value:new T.Vector2()}, zBounds:{value:new T.Vector2(camera.near,camera.far)},
+    rainfall:ctx.weather?.rain??{value:0}, squall:ctx.weather?.wind??{value:0},
     elapsed:ctx.time, ...light, sun:{value:sunDirection},
     grain:{value:ctx.noiseTexture}, current:{value:field}, bottom:{value:null},depthMap:{value:null},
     wadeSources:{value:caustics.sources}, ripple:{value:rippleMap()}, surfaceMap:{value:surfaceField},

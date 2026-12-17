@@ -89,7 +89,7 @@ export function atlas(batch, tile, p, n, color, light, u, v, wind) {
 }
 
 export function spray(batch, tile, root, direction, width, color, roll, {
-  flex = .03, base = 0, arch = 0, lift = .4
+  flex = .03, base = 0, arch = 0, lift = .4, fold = 0
 } = {}) {
   const axis = direction.clone().normalize()
   const across = Math.abs(axis.y) < .985 ? vec().crossVectors(axis, up).normalize() : vec(1, 0, 0)
@@ -97,20 +97,22 @@ export function spray(batch, tile, root, direction, width, color, roll, {
   const flat = vec().crossVectors(across, axis).normalize()
   if (flat.y < 0) flat.negate()
 
-  const steps = arch ? 2 : 1
-  for (let k = 0; k <= steps; k++) {
-    const t = k / steps
+  // A short spray can bend across its midrib without another row of vertices.
+  const rows = arch ? 2 : 1, cols = fold ? 2 : rows
+  for (let k = 0; k <= rows; k++) {
+    const t = k / rows
     const center = root.clone().addScaledVector(direction, t)
     center.y += arch * 4 * t * (1 - t)
-    for (let j = 0; j <= steps; j++) {
-      const s = 2 * j / steps - 1
+    for (let j = 0; j <= cols; j++) {
+      const s = 2 * j / cols - 1
       const p = center.clone().addScaledVector(across, s * width * .5)
       p.addScaledVector(flat, arch * (.8 * s * (t - .6) - .86 * s * s))
+      if (fold) p.addScaledVector(flat, -fold * (s * s + .8 * s * (t - .5)))
       const n = flat.clone().addScaledVector(across, s * .71)
         .addScaledVector(axis, (t - .35) * .94).addScaledVector(up, lift).normalize()
-      const i = atlas(batch, tile, p, n, color, .67 + .4 * t, j / steps, t,
+      const i = atlas(batch, tile, p, n, color, .67 + .4 * t, j / cols, t,
         base + (flex - base) * t)
-      if (j && k) batch.quad(i - 2 - steps, i - 1 - steps, i - 1, i)
+      if (j && k) batch.quad(i - 2 - cols, i - 1 - cols, i - 1, i)
     }
   }
 }

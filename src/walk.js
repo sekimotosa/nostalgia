@@ -3,6 +3,8 @@ import * as T from 'three'
 import { clamp, smooth, noise, ground, riverX, waterLine, overBridge, pathX, pathRadius, puddles, puddleDistance } from './land.js'
 import { boulders } from './water/channel.js'
 import { eyeOnly } from './render/layers.js'
+import { wetSteps as createWetSteps } from './wet-steps.js'
+import { mountMovePad } from './ui/move-pad.js'
 
 export const eyeLevel = 1.245
 export function obstacle(x,z,width,depth,rotation=0) {
@@ -110,15 +112,21 @@ export function walker(ctx) {
   const { camera, canvas, colliders } = ctx
   const keys = new Set()
   const pos = new T.Vector3(), velocity = new T.Vector2()
-  let yaw=0, pitch=0, roll=0, bob=0, swing=0, run=0, dragging=false, clock=0, stride=1, wet=0
+  let yaw=0, pitch=0, roll=0, bob=0, swing=0, run=0, lookPointer=null, clock=0, stride=1, wet=0
   let pendingX=0,pendingY=0,advance=1,strafe=0,previousX=0,previousY=0
   const kid=body(ctx.scene,ctx.noiseTexture)
   const shadow=walkerShadow(kid.group.position)
+  ctx.freeCamera = false
   // Shared with the water, the caustics and the fish: the legs as obstacles
   // in the current, and footfalls in water that should ring the surface.
   const wader={x:0,z:0,depth:0,wet:0,legs:[{x:0,z:0,u:0,v:0,r:.05,depth:0},{x:0,z:0,u:0,v:0,r:.05,depth:0}],rings:[]}
   ctx.wader=wader
   const field=()=>ctx.streamLife?.field
+  // Wet bare footprints after wading or a puddle (wet-steps.js). Imported
+  // statically so a capture never depends on when a chunk arrives;
+  // ?wetsteps=0 leaves them out for comparison (nothing is built or run).
+  const wetSteps=globalThis.location&&new URLSearchParams(location.search).get('wetsteps')==='0'?null:createWetSteps(ctx)
+  ctx.wetSteps=wetSteps
   // The eye rides on the ground averaged under both feet, so the noise of a
   // stony bed or the lip of a bank doesn't jerk the view.
   function stance(x,z) {
@@ -127,14 +135,20 @@ export function walker(ctx) {
     for(let k=0;k<4;k++)h+=footing(x+.17*Math.cos(k*1.571+.785),z+.17*Math.sin(k*1.571+.785),f)
     return h/6
   }
-  function place(x,z,heading=.06,tilt=.044) {
+  function place(x,z,heading=.06,tilt=.044,height) {
     yaw = heading
     pitch = tilt
-    pos.set(x,stance(x,z)+eyeLevel,z)
+    pos.set(x,ctx.freeCamera && Number.isFinite(height) ? height : stance(x,z)+eyeLevel,z)
     velocity.set(0,0)
     swing = bob = roll = pendingX = pendingY = run = strafe = 0
     advance=stride=1
     wader.rings.length=0
+    if(ctx.freeCamera){
+      camera.position.copy(pos)
+      camera.rotation.set(pitch,yaw,0,'YXZ')
+      camera.updateMatrixWorld()
+      return
+    }
     const nod=Math.max(0,-pitch), lean=.17*Math.sin(nod)
     camera.position.set(pos.x-Math.sin(yaw)*lean,pos.y-.1*(1-Math.cos(nod)),pos.z-Math.cos(yaw)*lean)
     camera.rotation.set(pitch,yaw,0,'YXZ')
@@ -142,9 +156,13 @@ export function walker(ctx) {
     wet=smooth(.03,.3,waterLine(z)-footing(x,z,field()))
     pose(0,true)
   }
-  const codes = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight']
+  const codes = ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','KeyQ','KeyE']
   const held=(a,b)=>Number(keys.has(a)||keys.has(b))
+  const pad=!ctx.capture && globalThis.navigator?.maxTouchPoints>0
+    ? mountMovePad(document,()=>ctx.audio?.start()) : null
   window.addEventListener('keydown',e=>{
+    if(document.querySelector('#watch.open,#weather-panel.open,dialog[open]'))return
+    if(!ctx.freeCamera && (e.code==='KeyQ'||e.code==='KeyE'))return
     if(e.altKey||e.ctrlKey||e.metaKey||!codes.includes(e.code))return
     e.preventDefault()
     keys.add(e.code)
@@ -154,7 +172,28 @@ export function walker(ctx) {
   function clearKeys(){
     keys.clear()
     velocity.set(0,0)
-    dragging=false
+    pad?.reset()
+    lookPointer=null
+    pendingX=pendingY=0
+  }
+  function setFree(enabled){
+    if(ctx.freeCamera===enabled)return
+    clearKeys()
+    ctx.freeCamera=enabled
+    pad?.setFree(enabled)
+    kid.group.visible=!enabled
+    ctx.wader=enabled ? null : wader
+    if(enabled){
+      // The analytic shadow follows the body's origin even when hidden.
+      kid.group.position.y=-100000
+      pos.copy(camera.position)
+      wader.rings.length=0
+      for(const leg of wader.legs)leg.depth=0
+    } else {
+      // Respawn dry at the start even if the camera was over the river.
+      wetSteps?.trail.soak.fill(0)
+      place(0,22)
+    }
   }
   window.addEventListener('blur',clearKeys)
   document.addEventListener('visibilitychange',clearKeys)
@@ -162,19 +201,24 @@ export function walker(ctx) {
     if(!document.pointerLockElement)clearKeys()
   })
   canvas.addEventListener('pointerdown',e=>{
-    if(e.button!==0)return
+    if(e.button!==0 || lookPointer!==null)return
     ctx.audio?.start()
-    dragging=true
+    lookPointer=e.pointerId
     previousX=e.clientX
     previousY=e.clientY
     if(e.pointerType==='mouse' && document.pointerLockElement!==canvas) {
       try{ canvas.requestPointerLock?.()?.catch(()=>{}) }catch{ /* drag is also available */ }
     }
   })
-  window.addEventListener('pointerup',()=>{dragging=false})
+  function endLook(e) {
+    if(e.pointerId===lookPointer)lookPointer=null
+  }
+  window.addEventListener('pointerup',endLook)
+  window.addEventListener('pointercancel',endLook)
+  canvas.addEventListener('lostpointercapture',endLook)
   window.addEventListener('pointermove',e=>{
     const locked=document.pointerLockElement===canvas
-    if(!locked&&!dragging)return
+    if(locked ? e.pointerType!=='mouse' : e.pointerId!==lookPointer)return
     pendingX+=locked?e.movementX:e.clientX-previousX
     pendingY+=locked?e.movementY:e.clientY-previousY
     previousX=e.clientX
@@ -232,11 +276,26 @@ export function walker(ctx) {
     while(wader.rings.length&&wader.rings[0].age>2)wader.rings.shift()
     const look=1-Math.exp(-dt*58)
     yaw-=pendingX*look*.00225
-    pitch=clamp(pitch-pendingY*look*.00225,-1.47,1.47)
+    const limit=ctx.freeCamera?Math.PI/2:1.47
+    pitch=clamp(pitch-pendingY*look*.00225,-limit,limit)
     pendingX*=1-look
     pendingY*=1-look
-    const forward=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')
-    const right=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
+    const forward=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+(pad?.forward??0)
+    const right=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')+(pad?.right??0)
+    if(ctx.freeCamera){
+      const up=Number(keys.has('KeyE'))-Number(keys.has('KeyQ'))+(pad?.up??0)
+      const speed=held('ShiftLeft','ShiftRight')?22:5
+      const length=dt*speed/Math.max(1,Math.hypot(right,forward,up))
+      pos.x+=length*(right*Math.cos(yaw)-forward*Math.sin(yaw))
+      pos.z-=length*(right*Math.sin(yaw)+forward*Math.cos(yaw))
+      pos.y+=length*up
+      camera.position.copy(pos)
+      camera.rotation.set(pitch,yaw,0,'YXZ')
+      camera.updateMatrixWorld()
+      // Old footprints continue to dry while the legs no longer disturb water.
+      wetSteps?.step(dt,wader.legs,-1,yaw,field())
+      return
+    }
     // A child's run is roughly twice the walking pace; the stride lengthens with it.
     run+=(held('ShiftLeft','ShiftRight')*(forward>0?1:.55)-run)*(1-Math.exp(-dt*4))
     const f=field(), here=footing(pos.x,pos.z,f)
@@ -285,12 +344,15 @@ export function walker(ctx) {
     camera.rotation.set(pitch+Math.sin(2*bob)*(.0026+.003*wet)*swing,yaw+Math.sin(bob)*.002*swing,Math.sin(bob)*(.004+.004*wet)*swing-roll+wobble,'YXZ')
     camera.updateMatrixWorld()
     pose(dt)
-    const leg=wader.legs[Math.floor(bob/Math.PI)&1]
+    const landing=Math.floor(bob/Math.PI)&1
+    wetSteps?.step(dt,wader.legs,footfall?landing:-1,yaw,f)
+    const leg=wader.legs[landing]
+    if(footfall)ctx.water?.paddy?.footfall(leg,run)
     if(footfall&&leg.depth>.02)wader.rings.push({x:leg.x,z:leg.z,age:0,strength:clamp(leg.depth/.12)*(.55+.6*run)})
     // A sandal landing in a puddle on the track rings it too.
     else if(footfall&&puddles.some(p=>puddleDistance(leg.x,leg.z,p)<.97))
       wader.rings.push({x:leg.x,z:leg.z,age:0,strength:.6+.5*run,puddle:true})
   }
   place(0,22)
-  return {step,place,clearKeys,pos,wader,get yaw(){return yaw},get pitch(){return pitch}}
+  return {step,place,clearKeys,setFree,pos,wader,get yaw(){return yaw},get pitch(){return pitch}}
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, ground, riverX, waterLine, overBridge } from '../land.js'
 import { dx as cell, columns, rows, originZ, halfWidth, tick } from '../water/channel.js'
 import { sunDirection } from '../render/sky.js'
+import { onSun } from '../render/time-of-day.js'
 
 // A finer grid on the same river-following strip as the fluid solver. It holds
 // the bed, the tops of the stones actually in the scene, and two clearance maps:
@@ -12,9 +13,13 @@ const stones=/^(中州|水ノ瀬橋)/
 
 // Sunlight refracted into the water. Shadows on the bed fall this far
 // sideways for every metre of water between the caster and the bed.
-const sunAcross=Math.hypot(sunDirection.x,sunDirection.z)
-const sunBelow=sunAcross/1.333
-export const sunShift=new T.Vector2(-sunDirection.x,-sunDirection.z).normalize().multiplyScalar(sunBelow/Math.sqrt(1-sunBelow*sunBelow))
+export const sunShift=new T.Vector2()
+function aim(){
+  const sunBelow=Math.hypot(sunDirection.x,sunDirection.z)/1.333
+  sunShift.set(-sunDirection.x,-sunDirection.z).normalize().multiplyScalar(sunBelow/Math.sqrt(1-sunBelow*sunBelow))
+}
+aim()
+onSun(aim)
 
 export function streamField(ctx) {
   const n=across*along

@@ -46,7 +46,9 @@ try{
   console.timeEnd('load')
   // PRE: optional JS run in the page before the shots (debug switches).
   if(process.env.PRE)await page.evaluate(process.env.PRE)
+  let suffix=''
   async function shot(name, stats) {
+    name+=suffix
     const data=await page.evaluate(()=>window.minase.snapshot())
     await writeFile(resolve(dir,name+'.png'),Buffer.from(data.split(',')[1],'base64'))
     console.log(name,JSON.stringify(stats))
@@ -54,8 +56,17 @@ try{
     // POST: optional JS evaluated after each shot; its result is printed.
     if(process.env.POST)console.log(name,'post',JSON.stringify(await page.evaluate(process.env.POST)))
   }
-  for(const name of args.length?args:['start','lane','river','bridge','farmhouse','mirror','truck','reverse']){
-    console.time(name)
+  for(let name of args.length?args:['start','lane','river','bridge','farmhouse','mirror','truck','reverse']){
+    const label=name
+    console.time(label)
+    // name@hours: set the clock first (e.g. start@17.5); the file keeps the
+    // suffix. The clock stays set, so later shots without @ keep it in their name.
+    if(name.includes('@')){
+      const [base,hours]=name.split('@')
+      assert.ok(Number.isFinite(Number(hours)),'Bad hours in '+name)
+      await page.evaluate(h=>window.minase.setHours(h),Number(hours))
+      name=base; suffix='@'+hours
+    }
     if(name==='stride'){
       await page.evaluate(()=>window.minase.view(6.5,0,-.95,-1.34))
       for(const key of ['w','s','d','a']){
@@ -115,7 +126,7 @@ try{
       assert.ok(view.length>=4&&view.every(Number.isFinite),'Unknown shot '+name)
       await shot(name, await page.evaluate(p=>window.minase.view(...p), view))
     }
-    console.timeEnd(name)
+    console.timeEnd(label)
   }
   assert.equal(errors.length,0,'Errors were logged by Chromium')
 }finally{
