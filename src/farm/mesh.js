@@ -5,6 +5,7 @@ import {
   MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3,
 } from 'three'
 import { sheen, weather, glassy } from '../props/sheen.js'
+import { engawaMaterial } from './tatami.js'
 
 // Texture axes in metres. The second axis generally follows the length of a reed,
 // plank, or sheet. Offsets are assigned once per timber, never per triangle.
@@ -29,7 +30,8 @@ export function atlasUV(name, u, v) {
   return [(x + 2 + (w - 4) * u) / 1536, 1 - (y + 2 + (h - 4) * (1 - v)) / 1536]
 }
 
-export function materials(ctx) {
+// tatami: imported veranda maps (tatami-assets.js) or null for the sugi boards.
+export function materials(ctx, tatami = null) {
   const loader = new TextureLoader()
   // Build meshes while maps load, but don't render a partially loaded first frame.
   function load(file, color = false) {
@@ -61,8 +63,11 @@ export function materials(ctx) {
   const kaya = mapped('kaya', 0.94)
   // Old thatch weathers to a grey brown, darker than fresh straw.
   kaya.color.setRGB(0.8, 0.76, 0.72)
+  const sugi = mapped('sugi', 0.76)
+  const engawa = engawaMaterial(ctx, tatami, base, sugi)
   return {
-    sugi: weather(sheen(mapped('sugi', 0.76), 0.6), ctx, { splash: 0.35, streaks: 0.55 }),
+    sugi: weather(sheen(sugi, 0.6), ctx, { splash: 0.35, streaks: 0.55 }),
+    ...engawa && { engawa: weather(sheen(engawa, 0.6), ctx, { splash: 0.35, streaks: 0.55 }) },
     block: weather(sheen(mapped('block', 1.15)), ctx, { splash: 0.5, streaks: 0.85 }),
     kaya: sheen(kaya),
     kawara: sheen(mapped('kawara', 1.15), 0.9),
@@ -247,14 +252,17 @@ export class FarmBuilder {
     ]
     const A = p(-1, -1, 1), B = p(1, -1, 1), C = p(1, 1, 1), D = p(-1, 1, 1)
     const E = p(-1, -1, -1), F = p(1, -1, -1), G = p(1, 1, -1), H = p(-1, 1, -1)
-    const dims = scales[mat]
+    // Imported maps carry their tile size (tatami.js); sugi's grain runs down v.
+    const own = this.materials?.[mat]?.userData
+    const dims = scales[mat] ?? own?.metres
+    const alongV = mat === 'sugi' || own?.grainAlongV
     const u = dims ? this.rng() : 0
     const v = mat === 'block' ? 0.24 : dims ? this.rng() : 0
     const plane = (a,b,c,d) => {
       let uv
       if (dims) {
         const w = distance(a,b), h = distance(b,c)
-        if (mat === 'sugi' && w > h) {
+        if (alongV && w > h) {
           const U = u + h / dims[0], V = v + w / dims[1]
           uv = [u,v,u,V,U,V,U,v]
         } else {

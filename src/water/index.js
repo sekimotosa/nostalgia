@@ -17,11 +17,18 @@ const vertexShader=/*glsl*/`
   varying vec2 streamUV;
   varying vec4 projected;
   uniform mat4 mirrorMatrix;
+  uniform float pond;
   void main(){
-    world=position;
+    // Rain swells the stream and spreads the puddles (weather pond).
+    #ifdef STREAM
+    vec3 raised=position+vec3(0.,.065*pond,0.);
+    #else
+    vec3 raised=position+vec3(0.,.011*pond,0.);
+    #endif
+    world=raised;
     streamUV=uv;
-    projected=mirrorMatrix*vec4(position,1.);
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    projected=mirrorMatrix*vec4(raised,1.);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(raised,1.);
   }
 `
 
@@ -58,6 +65,7 @@ const fragmentShader=/*glsl*/`
   uniform sampler2D wakeMap;
   uniform vec4 stones[STONES];
   uniform float flowGain;
+  uniform float pond;
   // Per-pixel state of the current, read once and shared by the three
   // height evaluations of the finite-difference normal.
   vec2 drift; vec2 along; float speed; float chop;
@@ -214,10 +222,13 @@ const fragmentShader=/*glsl*/`
     #ifdef STREAM
       float depth=clamp(thickness,0.,2.4);
       // Clear, faintly green water: tannin and algae take the blue first.
-      vec3 trans=exp(-vec3(.74,.33,.39)*depth);
+      // After long rain the stream runs high and cloudy with silt washed off
+      // the paddies and the lane: the bed fades into a khaki murk.
+      float silt=pond*pond;
+      vec3 trans=exp(-mix(vec3(.74,.33,.39),vec3(2.3,2.6,3.4),silt)*depth);
       // Light scattered back out of the water column: the sky's share and the
       // sun's follow the hour (both 1 at 13:00), or the stream glows teal at dusk.
-      vec3 scatter=vec3(.03,.118,.088)*(.62*daySky.rgb+.38*sunlight*daySun);
+      vec3 scatter=mix(vec3(.03,.118,.088),vec3(.105,.098,.07),silt)*(.62*daySky.rgb+.38*sunlight*daySun);
       bed=bed*trans+scatter*(1.-trans);
       // Foam: an envelope carried by the current on the lattice, gathered
       // into lines along the streamlines, broken into drifting flecks.
@@ -365,7 +376,7 @@ export async function makeWater(ctx) {
   const light=surfaceLight(ctx)
   const common={
     resolution:{value:new T.Vector2()}, zBounds:{value:new T.Vector2(camera.near,camera.far)},
-    rainfall:ctx.weather?.rain??{value:0}, squall:ctx.weather?.wind??{value:0},
+    rainfall:ctx.weather?.rain??{value:0}, squall:ctx.weather?.wind??{value:0}, pond:ctx.weather?.pond??{value:0},
     elapsed:ctx.time, ...light, sun:{value:sunDirection},
     grain:{value:ctx.noiseTexture}, current:{value:field}, bottom:{value:null},depthMap:{value:null},
     wadeSources:{value:caustics.sources}, ripple:{value:rippleMap()}, surfaceMap:{value:surfaceField},

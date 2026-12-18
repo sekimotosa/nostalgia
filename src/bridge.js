@@ -12,8 +12,18 @@ function masonry(ctx) {
   const mat=new T.MeshStandardMaterial({vertexColors:true,name:'洗い出しコンクリート',roughness:.93})
   mat.onBeforeCompile=shader=>{
     shader.uniforms.grain={value:ctx.noiseTexture}
-    shader.vertexShader='varying vec3 concrete;\n'+shader.vertexShader
-      .replace('#include <begin_vertex>','#include <begin_vertex>\n concrete=position;')
+    // Sixty years of knocks: the rounded arrises are chipped and uneven. Only
+    // the bevel's vertices sit near an edge, so pushing them in by a noisy
+    // amount breaks the edges while the flat faces stay flat.
+    shader.vertexShader='uniform sampler2D grain;\nvarying vec3 concrete;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        {
+          vec4 knock=textureLod(grain,position.xz*.83+position.y*vec2(.61,.37),0.);
+          vec4 dent=textureLod(grain,position.zy*2.9+position.x*vec2(.27,.71),0.);
+          float chip=.016*smoothstep(.5,.9,knock.r)*(.45+.55*dent.g)+.004*(dent.b-.5);
+          transformed-=objectNormal*chip;
+        }
+        concrete=position;`)
     shader.fragmentShader='uniform sampler2D grain; varying vec3 concrete;\n'+shader.fragmentShader
       .replace('#include <color_fragment>',/*glsl*/`
         #include <color_fragment>
@@ -30,8 +40,49 @@ function masonry(ctx) {
         float moss=1.-smoothstep(-.078,.29,p.y+.51*(stain-.48)+.074*aggregate.r);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.059,.091,.024)*(.29+run+.51*speckle.g),moss*.74);
         diffuseColor.rgb*=.52+.48*smoothstep(-.269,.146,p.y);
-        float height=aggregate.r*.53+speckle.x*.21+chips*.26;
+        // Hairline cracks, white lime leaching out below them (白華), rust
+        // bleeding from rebar near the surface, lichen rosettes on the tops.
+        float side=1.-top;
+        vec2 q=vec2(p.x+p.z,p.y);
+        float wander=texture2D(grain,q*vec2(.09,.21)).r;
+        float crack=(1.-smoothstep(.0,.014,abs(texture2D(grain,q*vec2(.37,.11)+wander*.3).g-.5)))*smoothstep(.55,.75,texture2D(grain,q*.05).b)*side;
+        float leach=smoothstep(.62,.9,texture2D(grain,vec2(q.x*1.3,q.y*.07)+.13).r)*smoothstep(.5,.75,texture2D(grain,q*.05+vec2(0.,.06)).b)*side;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.77,.72),leach*.45);
+        diffuseColor.rgb*=1.-.55*crack;
+        float rebar=smoothstep(.955,.985,texture2D(grain,q*vec2(.31,.53)+.71).a);
+        float bleed=smoothstep(.9,.98,texture2D(grain,vec2(q.x*.31+.71*.31,.4)).a)*smoothstep(.0,.25,texture2D(grain,vec2(q.x*2.6,q.y*.09)).g)*side*.6;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.16,.06)*(.7+.6*speckle.r),clamp(rebar+bleed*.5,0.,1.));
+        float lichen=smoothstep(.64,.7,texture2D(grain,across*.83+.27).b)*smoothstep(.3,.9,top)*(1.-moss);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.58,.47)*(.85+.3*speckle.g),lichen*.7);
+        // Read from the lane (REF_INFO4 橋の使用感): what sixty summers leave
+        // at a glance, at the scale of a post or a rail rather than a grain.
+        // Blotches a hand or two across, each cast and patch a little apart.
+        vec4 blot=texture2D(grain,across*.31+.53);
+        diffuseColor.rgb*=(.7+.5*blot.r)*.9;
+        diffuseColor.rgb*=mix(vec3(1.),vec3(1.04,1.,.9),smoothstep(.5,.8,blot.g));
+        // 雨だれ: dark runs hanging down the faces from every top edge.
+        float runs=smoothstep(.4,.72,texture2D(grain,vec2(q.x*1.1,q.y*.04)+.37).r)
+          *(.55+.45*texture2D(grain,vec2(q.x*3.7,q.y*.09)+.81).g);
+        diffuseColor.rgb*=1.-.5*runs*side;
+        // The tops hold the rain and the dust: greyed, greened, lichen-spotted.
+        float sill=smoothstep(.7,.95,top)*step(.25,p.y);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.6,.65,.54),sill*(.6+.35*blot.b));
+        // Splashed mud and kicked grit up the foot of the parapet and posts.
+        float foot=(1.-smoothstep(.07,.38,p.y+.08*speckle.g))*step(.02,p.y)*side;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.29,.25,.19)*(.8+.4*aggregate.b),foot*.55);
+        // The deck: wheels have polished two tracks and the oil drips between
+        // them; grit and dead leaves gather against the kerbs.
+        float deck=step(.59,top)*step(p.y,.12)*step(abs(p.z),1.56);
+        float track=exp(-pow(abs(p.z)-.64+.06*coarse.g,2.)*26.)*deck;
+        float oil=exp(-p.z*p.z*38.)*deck*(.5+.5*coarse.r);
+        float grit=smoothstep(1.2,1.5,abs(p.z))*deck;
+        // Tyre grime darkens the tracks even as it polishes them.
+        diffuseColor.rgb*=1.-.17*track*(.7+.3*speckle.r)-.3*oil;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.32,.27,.2)*(.7+.5*aggregate.b),grit*.75);
+        float bridgeRough=1.-.28*track-.15*oil;
+        float height=aggregate.r*.53+speckle.x*.21+chips*.26+crack*-.5+rebar*.3;
       `)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor*=bridgeRough;')
       .replace('#include <normal_fragment_maps>',/*glsl*/`
         vec3 d1=dFdx(-vViewPosition);
         vec3 d2=dFdy(-vViewPosition);
@@ -78,6 +129,9 @@ function nameplate() {
 
 export function addBridge(ctx) {
   const b=new Batch(), stone=masonry(ctx), plates=nameplate()
+  // Concrete boxes carry three bevel sections, so the chipping has vertices.
+  const box=b.box.bind(b)
+  b.box=(style,color,p,size,bevel=0,r=[0,0,0],sections=style===stone?3:1)=>box(style,color,p,size,bevel,r,sections)
   const metal={material:weather(sheen(new T.MeshStandardMaterial({vertexColors:true,metalness:.5,roughness:.55,name:'鉄部'})),ctx,{splash:.1,streaks:.9,rust:1})}
   b.box(stone,0x817c70,[6.5,-.056,0],[7.49,.215,3.69],.026)
   b.box(stone,0x908c7f,[6.5,.035,0],[7.46,.04,3.38],.004)

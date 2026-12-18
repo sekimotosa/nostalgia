@@ -5,6 +5,7 @@ import { growFields } from './meadow.js'
 import { addBridge } from './bridge.js'
 import * as T from 'three'
 import { addRidges } from './ridges.js'
+import { addDaidarabotchi } from './daidara.js'
 import { buildGrove } from './grove/index.js'
 import { buildFarm } from './farm/index.js'
 import * as land from './land.js'
@@ -94,6 +95,7 @@ async function enter() {
   boot.stage('地形の準備')
   const readyGround=boot.track('地形',addGround(ctx))
   addRidges(ctx)
+  ctx.daidara=addDaidarabotchi(ctx)
   boot.stage('川の準備')
   ctx.water=await makeWater(ctx)
   addBridge(ctx)

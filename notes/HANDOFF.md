@@ -1,9 +1,13 @@
 # HANDOFF — 水ノ瀬
 [再開時に貼り付ける依頼文](RESUME.md)
 
-## 最新は第8回（2026-12-17）。末尾から読む
+## 最新は第9回（2026-12-18）。末尾の再開記録から読む
 
-- **現在の作業は第8回（2026-12-17）**。各担当の状態はこのファイルの**末尾**の「2026-12-17 第8回」の節に追記されている（UI、Codex village、Claude summer／look、Claude sound、Codex water、Claude finish、Claude guide、Claude walk、Claude dust、Claude final）。検証記録は [worklog.md](worklog.md) の末尾。
+村外の生成基盤とダイダラボッチの検証を進めている。出力先は test-results/r9/resumed/。
+
+## 第8回の記録（2026-12-17）
+
+- **第8回（2026-12-17）**。各担当の状態はこのファイルの**末尾**の「2026-12-17 第8回」の節に追記されている（UI、Codex village、Claude summer／look、Claude sound、Codex water、Claude finish、Claude guide、Claude walk、Claude dust、Claude final）。検証記録は [worklog.md](worklog.md) の末尾。
 - **第8回は 15:53 時点で全担当が完了**（未コミット）。統合状態の総括は末尾の「Claude final」の節の「第8回の総括」。統合版の専用ビルドは test-results/r8/final/dist、npm test 114件成功。
 - 下に続く「第6回（2026-12-15）」の「※最新。ここから読む」などの表示は当時のもの。いまは履歴として読む。第7回（2026-12-16）の記録は末尾近くにある。
 - 比較の基準：今朝の作業ツリーのビルドは test-results/r8/dist-before、昨日の作業ツリーのビルドは test-results/r7/dist-before。各担当の出力は test-results/r8/<担当>/。撮影はサーバーを使わず、Playwright の route.fulfill で行う。
@@ -520,3 +524,191 @@ Look at the PNGs yourself and compare them with notes/quality-bar/*.png. Report 
   - 陽炎の動きと、高画質・実機での埃の見え方。
   - RENDERING.md の参考資料2件との照合（WebFetch が拒否された）。
 - 次の担当へ：まず通常プレイ（`?quality=low`）で天気パネルから雨＋強風→晴れと切り替え、上の「途中の見た目」を目で確かめる。そのあと、人間に実機の計測と試聴を頼む。
+
+## 2026-12-17 第9回（Claude、REF_INFO4 対応）※追記のみ・随時更新
+- 16:40 着手：docs/REF_INFO4.md（16:21 追加）の依頼に対応する。(1) 川のふちの描画の不具合（高画質、スクリーンショット 162111：草の土手に斜めの半透明の帯）、(2) 曇り・雨で雲の量が変わらない→雨は全天を雲が覆い暗く、入道雲なし、(3) 雨で地面が少しずつ濡れる・水かさ・水たまりが増える、(4) 強風が雨粒と細い枝に効くか、(5) 橋の使用感、(6) ダイダラボッチ（遠方の山間を動く巨大な山。民話の妖怪として独自の造形にする。映画の意匠は写さない）、(7) 時間経過で生まれる雲のランダム性、(8) 水生生物・陽炎・田の水面の実装状況の回答。
+- 基準：test-results/r9/dist-before（今回の作業開始時の作業ツリー、npm test 成功）。出力は test-results/r9/<項目>/。
+- 16:55 引継ぎの整理（ユーザー指示：REF_INFO3 も完遂か不明なので HANDOFF の記録から引き継ぐ）。第8回は commit 済み（8b63fa9「第八回開発完了」）、作業ツリーは notes だけ変更。Astra は REF_INFO4 について何も残していない（REF_INFO4 より新しいファイルは notes 3件だけ）。
+  - REF_INFO3 の残り（HANDOFF 第7・8回の記録から）：(a) 天気：曇・雨で空の雲が変わらない（REF_INFO4 でも指摘）。(b) 曇天でも遠景の森のインポスターが日なたのまま（第7回 clock の未対応）。(c) 夜もトンボ・チョウが飛ぶ（RENDERING.md 10章）。(d) 蚊取り線香の煙が強風に無反応（第8回 final）。(e) 実機 GPU・スマホ速度・試聴は人間に依頼（未検証のまま）。畦の造形（land.js fieldEdge のゆらぎ）・田水の波・陽炎・光る埃・川の水生生物・描画技術の解説は実装済み。
+  - 作業順：1 川のふちの不具合 → 2 曇・雨の空（全天の雲・暗さ・入道雲なし）＋森の減光 → 3 雨で濡れていく地面・水かさ・水たまり → 4 夜の虫 → 5 強風（雨粒・細い枝）・煙 → 6 雲のランダム性 → 7 橋の使用感 → 8 ダイダラボッチ → 9 田の生き物・陽炎の見えやすさ（REF_INFO4「未実装？」への回答を含む）。
+- 16:28 ユーザーが REF_INFO4「曇りと雨」に目標の雨の画像（スクリーンショット 162736）を追加：中景が雨の白い霞に包まれ、葉は濡れて深い緑、道は艶のある濡れ面と水たまり、暗い背景に細い雨筋、影のない柔らかい拡散光。これを雨の見た目の目標にする。
+- 17:20 **川のふちの不具合を修正**（REF_INFO4、スクリーンショット 162111）。原因：田の水面（src/water/paddy.js）は高さ paddyLevel=-0.217 の 0.9m 格子で、角のどれかが fieldEdge>-0.75 の格子を全部描いていた。東岸は田が川の中心から 3.73m で始まるため、格子が川岸の斜面と浅瀬（高さ -0.33〜-0.7）まで張り出し、そこに水の板が斜めの直線の縁で見えていた（低画質でも同じ）。修正：頂点ごとに fieldEdge を attribute edge で持たせ、補間値が -0.3 未満の画素を discard（田の中・畦の足元は従来と同じ）。検証：高画質 960×540 で東岸4視点（test-results/r9/band/sheet.png、左が修正前・右が修正後、描画数・三角形数は同一）で帯が消えた。新規 tests/paddy-bounds.test.js（描く範囲の外で地面が水面より低い所が無いこと。しきい値 -0.75 では 900 点以上で失敗する）。
+- 同時に入れた小さな修正：(c) 夜の虫：src/fauna/air.js に roost(hours)（18:30〜19:24 に1匹ずつ草むらへ降り、5:00〜6:00 に戻る。既存の雨宿りと同じ経路・度胸を使う）、tests/night-fauna.test.js。(d) 蚊取り線香の煙：src/farm/engawa-summer.js に uniform squall（強風で上昇が弱まり風下へ流れ、渦が大きい。強風0では従来と同じ式）。(b) 遠景の森の曇天減光は、第8回 look の修正で impostor.js が天気で減光済みの daySun を使っており解決済み。
+- 17:50 ユーザーが REF_INFO4 に「川の効果音」を追加：ポコポコと泡立つ音が鳴り続けるのがよくない、もっと「川のせせらぎ」に。→ 作業順の 5 の後に入れる。
+- 18:05 進捗（未撮影の項目は検証中）：
+  - **雨で濡れていく**：src/render/weather.js に weatherUniforms.soak（地面・壁の濡れ）と pond（溜まり水）を追加。soakStep：雨の強さに比例して soak は約50秒、pond は約170秒の時定数で上がり、止むと soak は晴れで約260秒・曇りで約900秒、pond は約520秒で引く。撮影は settle で雨の目標値（?soak=0..1 で途中を指定可）。terrain.js：最初は数cmの雨粒の斑点、続いて窪み・裸の土から斑が広がってつながる（木陰・軒下は遅い）。pond で轍と庭・道の低い所に艶のある水の膜（roughness .03、法線の凹凸を消す、暗く）。sheen.js の weather()（家・塀・車など）：上向きの面から濡れ、壁は跳ね返り帯と筋から、軒の下面は乾いたまま（暗く・艶）。水：川の水面が最大 6.5cm 上がり（川幅が広がる）、pond² で黄土色ににごる。水たまりの水面は 1.1cm 上がり広がる。田の水面は 1.4cm 上がる（川岸には出ない＝tests/paddy-bounds の範囲で確認）。晴れ（soak=pond=0）では式が従来と同一になるようにゲート。
+  - **雨の空と空気**：cloud-glsl.js：雨が落ち着く（rain>.985）と積雲を描かない（行進もしない）。雨の途中は積雲を近くから消す。雨では雲の層を暗く（×.5）、層の下を速く流れる暗いちぎれ雲（scud）。曇天では入道雲（tower）が沈み（bias −9·overcast）、小さな積雲は膨らむ（+1.8·overcast）。film.js：雨の霞（深度 34m の指数で中景が白く包まれる、近い葉は残る、色は灰色の空×daySky）と、露出の目標を曇 −10%・雨 −16%（薄暗く）。
+  - **雲のランダム性**：cloud-field.js makeField(seed, session)。session≠0 のとき、起動後に生まれる積雲・入道雲（周期 k≥1）だけ乱数を変える（入道雲は同じ地平の範囲で方位±20°・距離・大きさ・形）。起動時の空は従来どおり固定、撮影は session=0 で従来と同一。clouds.js は capture 以外で乱数の session。tests/cloud-session.test.js。
+  - **川の効果音**：src/audio/bank.js の water() を作り直し。旧：半径1.3〜7mmの気泡（470〜2500Hz）がまばらで、大きい泡が1つずつ聞こえる「ポコポコ」。新：0.5〜2.6mm（1.3〜6.5kHz）の小さな泡を5倍の密度で短く鳴らして溶け合わせ、中くらいの泡はまれ（3%・半分の音量）、40〜120ms ごとに揺れる帯域ノイズの「ちょろちょろ」と高域のさらさらを足す。数値比較（/tmp の measure.mjs、旧は HEAD の bank.js）：riffle の 300〜1200Hz の比率 .79→.44、その帯の10ms変動 .43→.33、全体 RMS .161→.155（音量はほぼ同じ）。**人の耳での試聴は未**。
+  - npm test 117件成功。
+- 18:40 ユーザーが REF_INFO4 ダイダラボッチに追記：出現時の音、歩く地響きなど存在感と空気感を大事に。鳴き声は不要。→ 出現（稜線の向こうから立ち上がる）・歩行・沈む周期と、距離ぶん遅れて届く低い地響き・出現時の低いうなり（風と大地の音）を入れる。
+- **18:50 中断（ユーザー指示：ネットワークが切れるため停止）**。未コミット。現在の作業ツリーの状態：
+  - 完了・検証済み：川のふち（paddy.js）、夜の虫（air.js）、蚊取り線香の煙（engawa-summer.js）、雨で濡れていく地面・壁・川・水たまり・田（weather.js soak/pond、terrain.js、sheen.js、water/index.js、paddy.js）、雨の空（cloud-glsl.js）、雨の霞と露出（film.js）、雲のランダム性（cloud-field.js、clouds.js）、川の効果音（audio/bank.js、数値比較のみ・試聴は未）。テスト：paddy-bounds・night-fauna・cloud-session・daidara を追加、最後の全体実行は 117 件成功（その後 daidara の2件を追加）。
+  - 実装済み・**ブラウザ未確認**：(a) 霞を 52m・葉の緑を深くした調整（film.js、dist-c 以降）、(b) 曇りの積雲を灰色に・雲の層をまだらに（cloud-glsl.js、dist-d に入っているが未撮影）、(c) 細い枝のしなり（grove/trees.js の flexAt・swayOf、materials.js の pliant）、(d) 橋の使用感（bridge.js：角の欠け・ひび割れ・白華・錆・地衣類・轍の磨り減り・油染み・縁石際の土）、(e) ダイダラボッチ（新規 src/daidara.js、main.js で addRidges の直後に追加、?daidara=0 で無効。約1.5km 先の稜線の向こう、高さ約600m、t=40s ごろ立ち上がり→約514s かけて方位 -38°→24° を歩く→70s 休む→戻る→沈む→150s 隠れる。視点の向き：yaw=-az）。
+  - 次の手順：(1) `npx vite build --outDir test-results/r9/dist-d`（作り直し）→ `node test-results/r9/tools/shoot.mjs test-results/r9/dist-d test-results/r9/giant/d "quality=low&hour=13" test-results/r9/tools/giant.json` でダイダラボッチを撮影・形を調整（tools/giant.json は未作成なら walkAt(t) の方位で作る：t=60,80,100,300,520,700）。(2) ダイダラボッチの音：footfalls(t0,t1) を audio/scape.js から呼び、距離/343 秒遅れの低い地響き（20〜60Hz の減衰）と、立ち上がり中（rise が 0→1）の低いうなり・地鳴り・木々のざわめき。鳴き声なし。(3) 橋・枝・曇りの撮影（wet.json の bridge、sky.json）で前後比較。(4) 通常プレイの天気切替の確認：tools/play-weather.mjs（基準 dist-before の結果は test-results/r9/play-before/）。(5) 田の生き物・陽炎の見えやすさ（REF_INFO4「未実装？」：川の水生生物・陽炎・田の水面の波は実装済みと回答する）。(6) npm test、両 notes の更新。
+
+### 2026-12-17 第9回 再開 検証担当（claude-b、Astra の指示）※追記のみ・随時更新
+- 18:03 着手：全テスト実行 → 橋・細い枝・曇天・新生雲（session 乱数）の前後比較（基準 test-results/r9/dist-before）→ 通常歩行（?quality=low、capture なし）で天気パネル相当の切替（晴→曇→雨＋強風→晴）の途中の見た目 → 必要な改善。出力は test-results/r9/weathercheck/（専用ビルド dist・撮影・ログ）。**巨人（src/daidara.js・main.js の巨人部分）と音（src/audio/）は他担当のため編集しない**。重い撮影は一度に1件。サーバー起動なし（route.fulfill）。
+
+### 2026-12-17 第9回 ダイダラボッチと音（Claude giant、Astra の指示）※追記のみ・随時更新
+- 18:05 着手：巨人を撮影して稜線・山肌・歩行・距離感を調整する（森をまとった山の体・背の峰・長い腕・小さな頭という民話由来の独自造形は維持。映画の意匠は写さない）。出現音と地響きを距離の遅延込みで実装（鳴き声なし）。無効時（?daidara=0）・時間飛び・音量・負荷も検証。編集は src/daidara.js・src/main.js の巨人の行・src/audio/（巨人の音）・専用テスト（tests/daidara*.test.js）のみ。出力は test-results/r9/mountain/（専用ビルド、route.fulfill、サーバーなし）。docs 変更・commit/push・破壊操作・サーバー起動なし。
+- 既知：前回の撮影（test-results/r9/giant-d.log）は daidara.js の Object.assign(mesh,{position}) が読み取り専用の position に代入して起動時に TypeError（巨人を入れた版は起動しない）。最初にこれを直す。
+- 18:15 claude-b 節目：npm test 119件成功。専用ビルド test-results/r9/weathercheck/dist（18:05 の作業ツリー）は**巨人込みだと起動時に TypeError**（daidara.js の Object.assign(mesh,{position})、giant 担当が修正中と記載済み）。巨人は編集しないため、天気の検証は `&daidara=0` で巨人を外して行う。clouds.js に撮影専用の `?cloudsession=N`（capture のみ、既定0＝従来と同一）を追加し、撮影でも新しく生まれる雲の乱数を確認できるようにした。通常歩行スクリプトは test-results/r9/weathercheck/tools/play-walk.mjs（ゲーム時間をページ内の rAF で main.js と同じ min(.1,dt) 積算で測り、W/A/D 歩行しながら天気パネルを実クリック）。
+- 18:45 giant 節目：(1) **起動時の TypeError を修正**（Object.assign→position.set）。(2) 撮影で判明：旧版は 1.52km 先で霞が約93%かかり、空や入道雲と同じ色の淡い峰にしか見えなかった（test-results/r9/mountain/b-low/s520up.png）。→ 稜線（約1.1〜1.2km、仰角10〜16°）のすぐ裏の半径 1.3km を歩く。足の高さは方位ごとの稜線（±7°で平滑化）から決め、腰が稜線のすぐ下に来るようにした（高い尾根の裏では深く、鞍部では多く見える）。体の表面に円錐の杉と丸い広葉樹をインスタンスで生やし、輪郭を森のギザギザにした（木は体から生えているので、体が傾くと一緒に傾く）。肩のこぶ、岩の眉、眼窩を追加。霞は距離の 0.5 倍相当（PRESENCE）にしたが、稜線の高さ付近は元の霞に戻すので、腰まで谷の霧に沈んで見える（手前の稜線が巨人より淡く見える逆転を防ぐ）。夜は目を強めた。歩調は「動いている時間」で一定（26秒で2歩、脚の振り子相当）。(3) 音：新規 src/audio/giant.js（再生）・giant-bake.js（焼き込み）・giant-worker.js。index.js は ctx.daidara があるときだけ最初の操作の後に読み込む（3行＋3行）。足音は地面経由（距離/1400 m/s≈0.9秒、85Hz 以下・無指向）と空気経由（距離/343≈3.8秒、巨人の方向から、1.2kHz 以下）の2段。強い足音では川瀬家のガラスと戸ががたつく（家の近くでだけ聞こえる）。立ち上がり・沈みでは大地のうなり（ループ）と崩落（岩・倒木）を空気の遅延で流す。歩行中はかすかなうなりと、まれな小崩落。鳴き声なし。時間飛び（1秒超・逆行）では飛ばした足音を鳴らさない。(4) テスト：tests/daidara.test.js を更新（5件）、tests/giant-sound.test.js 新規（7件、偽の AudioContext で到着時刻・時間飛び・うなりの遅延を確認）。12件成功。
+- 18:42 Claude giant（再開、Astra の指示）着手：直前の giant が終了コード143で中断。test-results/r9/mountain/ の g-high・load-on・load-off ほかの出力を確認し、不足分（高画質・巨人あり／なしの負荷比較）、音の安全性、全テスト・起動回帰・ビルドを確認して巨人作業を完了する。既存撮影は重複させない。範囲は巨人と音のみ（天気の通常歩行は別担当）。出力 test-results/r9/giantfinal/。
+- 18:44 giant（再開）節目：既存出力の確認結果＝mountain/g-high（高画質の巨人撮影8枚、エラー0）・load-on/load-off（低画質の巨人あり／なし、描画数・三角形数のみ。memory はスクリプトが保存しておらず欠落）・sound/levels.json（巨人単独のピーク -4.7dBFS、合成 -2.2dBFS、すべて有限）。**音の不具合を修正**：src/audio/giant.js のうなりのループ停止で onended が変数 loop を参照していたため、休息後の歩き出しで新しいループが始まっていると、古いループの終了時に新しいうなりを切断していた（以後うなりが無音）。停止するノードをローカルに取り、それ自身だけを切断するよう修正。tests/giant-sound.test.js に回帰テスト1件（旧コードで失敗・新コードで成功を確認）、音のテスト8件成功、全体 130 件成功。専用ビルド test-results/r9/giantfinal/dist。実行中：高画質の巨人あり／なし（hq-on・hq-off、memory も記録）、通常起動（capture なし）の起動回帰（boot-on・boot-off）。
+- 18:52 **giant（再開）完了**（未コミット）。成果は test-results/r9/giantfinal/。
+  - 高画質・巨人あり／なし（960×540、13時、route.fulfill、エラー0。hq-on・hq-off の report.json）：巨人の方向（view(0,22,-0.011,.05,300)）で描画数 2426→2526（+100、+4.1%）、三角形数 920万→1007万（+87万、+9.4%）、geometries 759→784（+25）、textures 71 で同じ。背を向けた視点と隠れている時間（t=10）は、描画数・三角形数とも巨人なしと**完全に同一**（視錐台外と非表示で巨人の負荷は0）。低画質（前担当 mountain/load-on・off）は巨人の方向で +105 draws、+39万三角形（+5%）。
+  - 通常起動（capture なし、低画質、boot-on・boot-off）：巨人あり・なしとも起動成功、エラー0・警告0。巨人ありでは、最初の操作のあとにだけ giant チャンクと giant-worker を読み込む。?daidara=0 ではどちらも読み込まない。
+  - 音の安全性：焼き込み音はすべて有限・ピーク≦.95（テスト）、マスター段で compressor と guard リミッター（-4dB、比率20）を通る。前担当のオフライン合成（mountain/sound/levels.json）で巨人単独のピークは -4.7dBFS、合成全体は -2.2dBFS。時間飛び（1秒超・逆行）では足音を鳴らさない。タブを隠して戻した場合も時間飛びとして扱う。うなりのループの誤切断は修正済み（上記）。
+  - テスト：全130件成功。production build 成功（giantfinal/dist、giant チャンク 6.3kB・worker 5.0kB）。
+  - 未検証（人に依頼）：人の耳での試聴（音量感・家の窓のがたつき）、実機 GPU とスマホでの巨人方向の負荷（高画質で三角形が約9%増える）。
+- 19:10 claude-b 節目（通常プレイの天気切替）：test-results/r9/weathercheck/play-after/（dist-b、`quality=low&hour=13&daidara=0`、640×360、capture なし、パネルを実クリック）で 晴→曇→雨＋強風→晴 を完走、エラー0。SwiftShader は他担当の撮影と並走で約4.5秒/フレーム（ゲーム時間は1フレーム最大0.1秒）なので、壁時計ではなくページ内のゲーム時間で撮影する。所見：曇り約8秒で雲の層が広がり影が薄れ、約16秒で全天が覆われ影が消える（入道雲は灰色に沈む）。雨＋強風約5秒で灰色の空・中景の白い霞・斜めの雨筋・川の増水が出て REF_INFO4 の目標画像に近い。晴れに戻すと約7秒で青空と積雲、路面は濡れたまま時定数どおりゆっくり乾く。**問題1**：視点の近く（1〜3m）の雨粒が画面を横切る長く明るい白線になる → rain.js で近い雨粒を被写界深度ぼけ扱いで薄く（×0.3〜1）した（dist-c）。**問題2（調査中）**：セッション最初の W 歩行（曇りへ切替直後）で視点が進まなかった。雨の区間では前進した。probe-walk.mjs で切り分け中。
+- 19:45 claude-b 節目：**最初の W が効かない件は既存の挙動**（今回の作業開始時の dist-before でも同じ。probe-walk2 / probe-walk2-before：keydown〜keyup の間に blur・可視性変化・パネル開閉なし、2回目の押下からは進む）。最初のキー入力で音（AudioContext）を起動する経路と同時に起きるため headless 特有の可能性が高い。音は他担当なので未修正。**実機ブラウザで「起動直後、クリックせずに最初に W を押して進むか」を人間に確認してほしい**。npm test 130件成功（他担当の追加分を含む）。橋・枝・曇天・新生雲の撮影（tools/check.json）を低画質から順に実行中。
+
+### 2026-12-17 第9回 三角形の内訳の調査（Claude geometry、Astra の指示）※追記のみ・随時更新
+- 着手：低画質で約800万三角形の内訳を既存の計測資料（test-results/r9/mountain/c-low.log の w300 など）から調べる。主描画・影・反射・再描画を区別し、過去の改善と重複しない削減余地を根拠と優先順つきで報告する。ブラウザ・ビルド・ソース編集・サーバーなし。集計スクリプトを置くなら test-results/r9/geometry/ のみ。15分目安。
+
+### 2026-12-17 第9回 入力担当（Claude input、Astra の指示）※追記のみ・随時更新
+- 20:00 着手：claude-b が weathercheck の通常プレイで観測した「最初の W が効かない」（dist-before・新版の両方）の原因特定のみ。ブラウザ・ビルドは他担当が使用中のため使わず、入力コード（src/walk.js・src/ui/ 等）と撮影スクリプト（test-results/r9/weathercheck/tools/play-walk.mjs・probe-walk*.mjs）・ログの読解と軽い単体テストで切り分ける。実装の不具合なら入力専用ファイルと専用テストだけを最小修正、スクリプト側なら修正版を test-results/r9/input/ に置き本体は変えない。docs 変更・commit/push・破壊操作・サーバー起動なし。遠景・影・反射・既存改善には触れない。
+- 終了（Claude geometry）：ソース・docs は未変更。集計スクリプトは test-results/r9/geometry/passes.mjs（既存ログ313行から minase.stats().passes を集めて passes.tsv に出力）と near-trees.mjs（近くの実体の木の三角形数）。
+  - **約800万は「視点を置いた最初の1フレーム」の値**。撮影の view() は dt=0 のため、影とプローブを全部その場で描く。通常プレイの毎フレームは約320〜390万（反射＋目）。根拠：r8/look/off-before-low.log の start@13 低（796万）＝lighting 483万＋reflections 166万＋eye 144万＋水と仕上げ 2万。c-low の w300（797万）も同じ構成で、巨人の分が加わっている。
+  - lighting 約480万の内訳（低。同じ視点で条件が違う行どうしの差から推定）：環境プローブ6面 約310〜330万（いちばん大きい）、far＋wide の静的な影 約110〜120万（初回・時計の変更・太陽が0.36°動いたときだけ。r6-grove-h 461万と r6-engawa-k/final2 352万の差、c-low の r60 と r80 の差）、近景の影 約45万・約100 draws（r8/look/obj-a-low の最後の行で、影の描き直しが reflections の回に入って 213.6万、入らなかった r8/summer/a-on では 169.0万）。高画質も同じ構成（r6-hours-high：初回 521万、時刻変更後 364万）。
+  - 注意：近景の影は、描き直しの後で最初に呼ばれる renderer.render の回に数えられる。L=0 の行では reflections に入っている。
+  - 近くの実体の木（woodland.js、frustumCulled=false）は 64m 以内で低 0.5万〜5.7万三角形しかなく、主因ではない。巨人は影を落とさず、目・反射・プローブに入る（低で +39万）。
+  - 見た目を落とさずに削れる余地（優先順）：(1) カーブミラーのプローブ更新（低4秒・高0.78秒ごとに6面）。時間で決めているため、3〜5fps の端末では 12〜20 フレームのうち6フレームに約53万ずつ上乗せされる。プローブはミラーの位置に固定で、歩いても写る内容は変わらない。そのため間隔をフレーム数でも縛るか、雲・天気・巨人など写る内容が動いたときだけ更新する。ミラーの裏側の面（壁側）は鏡に写らないので、時間による更新では省ける（1/6）。太陽が動いたときの焼き直しは6面のまま。(2) 近景の影の描き直し条件：中心が目の 7m 前なので、約50°振り向くだけで 6m 動いたとみなされ、45万を描き直す。±30m の範囲は振り向いても足りているので、移動のしきい値を大きくするか、中心を目に寄せる。(3) 静止中の反射の描き直し（0.14秒ごと）は、5fps ではほぼ毎フレームになる。低とモバイルは間隔を延ばす（波で歪むので差は小さいが、撮影で確認が要る）。(4) 物体ごと・パスごとの三角形の内訳表がまだ無い。反射（2回で166万）とプローブの中身を特定するため、撮影モードで onAfterRender を使い、メッシュ名とパスごとに数える集計を次の担当が作る（ブラウザが要る）。
+  - 未検証：この数値はすべて SwiftShader の撮影ログからの推定。描画時間は測っていない。三角形数は GPU の時間そのものではない。
+- **20:05 input 完了（結論：入力の不具合ではなく、画像の読み違え。最初の W は効いている）**。ソースは変更なし（src/・tests/ とも未変更）。成果は test-results/r9/input/（first-key.test.mjs・pole-distance.mjs・probe-walk3.mjs・result.txt）。
+  - 根拠1（ログ）：probe-walk2／probe-walk2-before の記録で、keydown（ゲーム時間3.0秒）〜keyup（5.0秒）の間に blur・可視性変化・ポインタロック・パネル開閉なし、document.hasFocus()=true。walk.js の keydown を止める経路（#watch.open・#weather-panel.open・dialog[open] の判定、パネル内の stopPropagation、clearKeys）は、この間に一度も働いていない。ctx.audio.start()（audio/index.js）は AudioContext を作るだけで、キーを解除しない。
+  - 根拠2（単体テスト、node・ブラウザなし）：first-key.test.mjs で本物の walker（src/walk.js）を偽の window・document のイベントで動かし、main.js と同じ刻み（1フレーム最大0.1秒、1/60秒の小刻み）で進めた。最初の W 2秒＝3.528m、2回目＝3.528m で同じ。audio.start は押すたびに呼ばれる。天気パネルを閉じた直後（clearKeys×2＋Escape）の W も進む。0.1秒刻みと1/60秒刻みで距離は同じ。3件すべて成功。
+  - 根拠3（撮影画像の実測）：pole-distance.mjs（PNG を node の zlib で読む。ブラウザなし）で、開始地点から 8.5m 先の電柱（props/lines.js、z=13.5）の画面上の位置から、歩いた距離を逆算した。最初の W のあとは、probe-walk2（新版）4.08m、probe-walk2-before（作業開始時の版）4.05m、probe-walk 4.11m、play-after（曇りに切り替えた直後）4.10m。2回目の W のあとは、どの回も電柱を追い越して画面の外に出ている。play-after の 01-cloudy-2s と 03-cloudy-12s は、間に歩行がない（台本どおり）ので同じ位置（4.10m と 4.00m）。モデル上は 3.53m だが、keyup がゲーム時間2秒より少し遅れて届くことと、レンズのゆがみ・開始位置の画素のずれ（約7px）で、実測は約0.5m多めに出る。
+  - claude-b の 19:10・19:45 の所見（最初の W が効かない、両版で同じ）は、歩行のない区間の画像どうし（01 と 03 など）を比べたか、縮小画像での読み違えとみられる。**19:45 の「実機で最初の W が効くか人間に確認」という依頼は不要**（取り下げてよい）。
+  - スクリプトの改善版：test-results/r9/input/probe-walk3.mjs（probe-walk2 と同じ操作のあと、各画像の歩いた距離を distance.txt に書く。640×360・開始地点からの前進だけで有効）。ブラウザ禁止のため私は実行していない（node --check のみ）。weathercheck/tools/probe-walk.mjs・probe-walk2.mjs の冒頭の説明文は play-walk.mjs からの写しのまま（動作には影響なし、本体外なので未修正）。
+- 20:30 claude-b 節目（撮影比較、800×450、route.fulfill、capture、エラー0。before＝test-results/r9/dist-before、after＝weathercheck/dist-c・dist-d、巨人は外した）：
+  - **橋**：dist-c の時点（前回の欠け・ひび・白華・錆・地衣類・轍）では、ひびや錆の周波数と閾値のせいで遠目にはほぼ見えず、豆腐のままだった（shots/pairs-low/bridge-side.png）。→ bridge.js に、柱や手すり一本ぶんの大きさで遠目にも読める風化を追加した：手のひら大のまだらと全体の古び（×0.9）、側面の雨だれ筋、手すりと柱の上面の灰緑の暗化、柱・欄干の足元の泥はね、橋床の轍はタイヤ汚れで暗く（以前は明るくしていた）、縁石際の土を濃く。比較 shots/pairs-bridge/（左 before・右 after、低）と pairs-high/bridge*.png（高）。描画数・三角形数は不変。
+  - **細い枝**：強風での枝先の変位は最大約5cm（葉は約17cm）。葉は枝先の値 swayOf を根元に使うため、枝と葉は離れない。撮影した距離（8〜15m）では、前後とも見分けがつかない（shots/branch-sheet*.png）。近くで見ないと分からないため、人間の目での確認待ち。
+  - **曇天**：雲の層が濃淡のまだらになり、積雲は灰色に沈む（pairs-high/cloudy-*.png）。**雨**：全天が暗い雲に覆われ、ちぎれ雲と中景の白い霞が出る。積雲は無い。川は増水して濁る（pairs-high/rainy-*.png）。目標の画像に近い。低画質と高画質で見え方は揃っている（shots/lowhigh.png）。
+  - **新しく生まれる雲**：t=3000s と 5400s で cloudsession=0／7／31 を比べると、同じ時刻でも訪問ごとに雲の配置が違う（shots/sessions-*.png）。起動直後の空は従来と同じ。
+  - 雨粒：近い雨粒を薄くしたので、白線は目立たない（pairs-high/rainy-*）。
+  - npm test 130件成功。最終ビルドは test-results/r9/weathercheck/dist-final。
+
+### 2026-12-17 第9回 田の水面・生き物・陽炎（Claude paddyreview、Astra の指示）※追記のみ・随時更新
+- 20:11 着手：REF_INFO4「未実装？」（水生生物・陽炎・田んぼの水面表現）だけを担当。既存の実装と保存済みの画像（test-results/ 配下）で見え方を調べ、少ない負荷で情緒に効く改善を判断する。ブラウザは他担当が使うため起動しない（既存テストと保存画像を優先）。明確な不具合だけを専用モジュールで直し単体テストを付ける。追加の撮影が要るなら test-results/r9/paddyreview/ に撮影計画を置く。docs 変更・commit/push・破壊操作・サーバー起動なし。遠景・影・反射・既存の改善は保持。
+
+### 2026-12-17 第9回 カーブミラー（Claude mirror、Astra の指示）※追記のみ・随時更新
+- 20:11 着手：カーブミラーの環境プローブの更新条件と映り込みの確認のみ（geometry 担当の 20:00 頃の調査の候補 (1) を参照）。見える物・反射・影・天気・巨人・時刻変更への追従は保つ。必要のない再描画だけを減らせるなら安全な改善と専用テストを入れる。根拠のない更新間隔の延長はしない。基準は現作業ツリーのビルドを test-results/r9/mirror/ に保存し、同じ場所で短いブラウザ比較（route.fulfill、サーバーなし）。共有の main.js は変更を避ける。docs 変更・commit/push・破壊操作・サーバー起動なし。
+
+### 2026-12-17 第9回 生物感と透明感の巨人（Claude livinggiant、Astra の指示）※追記のみ・随時更新
+- 20:12 着手：ユーザー最優先の要望。現状の巨人は夜の通常視点で「雲の影」に見える。docs/スクリーンショット 2026-12-17 161922.png を参照し、前傾の頭、肩から下がる長い腕、胴との隙間、重さのある歩行と頭・肩・腕の時間差、深い青の内部と透ける薄い縁、青白い輪郭と奥を漂う疎らな光で、一目で巨大な生物と読める巨人へ再設計する（山の巨体の独自性は残す、映画の意匠は写さない）。日中の霞でも形を保つ。稜線の遮蔽・負荷・音同期・既存改善を維持。編集は src/daidara.js・巨人専用の新規ファイル・専用テストのみ。出力 test-results/r9/livinggiant/（専用ビルド、route.fulfill、サーバーなし）。比較視点は mountain/f-night/w300.png 等と同じ視点＋電柱に被らない通常歩行視点、昼夜・高低。夜景を優先。docs 変更・commit/push・破壊操作・サーバー起動なし。
+- 20:14 paddyreview 節目：**陽炎の不具合を修正**。summerFactors の注記は「乾いた地面で」だが、第9回で入った地面の濡れ（weather.js soak）を見ておらず、雨が止んで空が晴れると（約30秒）濡れた路面の上で陽炎がすぐ全開に戻っていた。src/render/summer.js：heat に smooth(.6,.08,soak) を掛ける（soak 未指定・0 では係数が厳密に1で従来と同一。グレード・埃・夕方は不変）。src/render/film.js：summerFactors に soak: weather?.soak を渡す1か所のみ。撮影は晴れなら soak=0 なので画像は不変。晴れに戻ってから約2分は陽炎なし、5分で約6割、15分でほぼ元どおり（SOAK.dry=260秒）。新規 tests/heat-wet.test.js（3件、成功。旧コードでは2・3件目が失敗する：濡れていても heat≈1 のため）。
+- **20:16 paddyreview 完了**（未コミット）。成果は test-results/r9/paddyreview/（README.md＝調査結果・改善の判断・撮影計画、paddy.json・heat.json・life.json、shoot.mjs＝r9/tools の写しで s.extra も保存、dist＝専用ビルド・build.log）。
+  - 結論（REF_INFO4「未実装？」への回答）：田の水面・川の水生生物・陽炎は**3つとも実装済み**だが、普段の視点ではほとんど見えない。田の水面は、8月の稲（株は畦の足元から12cm内側、外の列は畦側へ0.3m傾く）に隠れ、田に入って見下ろしたときだけ見える。魚（約77匹）は背が暗く体長10cm前後で、5〜15m先の集光模様に紛れる。専用の撮影は一枚も無い。陽炎は揺れ幅がフレームの高さの0.42%（540行で約2.3画素）。全開は平地で約50m以上・物体で110m以上先で、そこは稲と森に隠れるため、画面の1〜2%の帯にしか出ない。しかも動画でしか分からない。
+  - 変更：src/render/summer.js（陽炎×smooth(.6,.08,soak)）、src/render/film.js（soak を渡す1か所）、新規 tests/heat-wet.test.js（3件）。npm test 133件成功、ビルド成功。晴れの撮影画像は不変（soak=0 で係数1）。ブラウザでの撮影はしていない。
+  - 改善の判断（未実装、優先順。採否はユーザーか次の担当が決める）：(1) 陽炎の効き始めを30m→15〜20mに寄せ、揺れ幅を1.5倍に（負荷ほぼ0、道の突き当たりが揺らぐ）。舗装路に逃げ水を加える案もある。(2) 道沿いの田の数枚に水面の「窓」を作る：畦際20〜30cmを植えない、水口、欠株（株が減るので負荷は下がる。rice.js の植え付け条件と land.js）。(3) その窓にアメンボ・おたまじゃくし、畦にアマガエルを置く（1種につき描画1回、目だけの層）。(4) オイカワが身をひるがえすときの銀の脇腹の光を強める（負荷0）。
+  - 次の手順：ブラウザが空いたら README.md の撮影計画を低画質から実行する（田・陽炎・雨上がりの soak=.3/.8・魚）。life.json の視点は推定なので、life-count の群れの位置で直す。動きは人が歩いて確かめる。
+
+### 2026-12-17 第9回 巨人の透明感レビュー（Claude giantreview、Astra の指示）※追記のみ・随時更新
+- **ユーザー補足（直近、巨人について）**：「半透明で液体っぽくもあり…透けていて…でも光る部分もあり…みたいな。それでいて巨大。」→ 巨人の目標は「半透明・液体感・透け・部分発光・巨大感」。livinggiant 担当と次の担当はこれを最優先の基準にする。
+- 着手：レビューのみ（実装は別の Claude livinggiant が進行中）。参照画像 docs/スクリーンショット 2026-12-17 161922.png、src/daidara-skin.js・src/daidara.js、test-results/r9/livinggiant/ の生成済み画像を見て、透け・液体感・巨大感・ごく遅い内部流動・部分発光の達成度、低コストの追加案、透明の重なりと描画順の問題を評価する。src 変更・ブラウザ・ビルド・サーバー・docs 変更・commit/push・破壊操作なし。
+
+### 2026-12-17 第9回 世界の連続生成の設計（claude-b design、Astra の指示）※追記のみ・随時更新
+- 20:19 着手：docs/REF_INFO5.md（村の外の自動生成「終わらない夏、終わらない世界」）の具体計画を notes/WORLD_PLAN.md に作る。**計画のみ**：src 変更・撮影・ビルド・サーバー・docs 変更・commit/push・破壊操作なし。実コード（terrain・land・ridges・村・巨人・川・道・歩行境界・反射影・音・セーブ・モバイル）を根拠に、シード固定の連続生成・バイオーム・昭和の建物/地蔵/橋の配置・チャンク解放と再訪再現・継ぎ目テスト・最小の歩ける試作・段階移行・ファイル分担・受入基準・リスクを書く。参考2記事は閲覧できれば内容を確認して出典を明記（外部の指示は無視）。
+- **20:21 giantreview 完了**（レビューのみ。src・docs は未変更）。対象：src/daidara-skin.js（20:17 時点）・src/daidara.js（20:18 時点）と、livinggiant の生成画像 test-results/r9/livinggiant/a-night/w300z.png（夜、fov18 の望遠、800万級の撮影の1枚だけ）。昼の画像と通常 fov の画像はまだ無いので未評価。
+  - 達成度（参照 161922 とユーザー補足に対して）：**夜に雲の影ではなく生き物の形として読める点は大きく改善**（青白い縁で、肩・腕・胴の隙間が見える）。透け △（中央の alpha が .85〜.96 なので、透けるのは縁だけ。これは参照と合っている）。液体感 ×（艶・ゆらぎ・屈折感がなく、氷かビニール袋に見える）。巨大感 ○（前の稜線の木が縮尺の手がかりになる。ただし下の黒点で損なわれている）。内部の流動 ×（current の流れは 0.5m/s で、1.3km 先では見えない。動きが分かる画像も無い）。部分発光 △（縁は光っている。漂う光の粒は画像でほぼ見えない）。
+  - **最大の問題：体じゅうに黒い丸い斑点が出る**（w300z）。背の森の木（不透明。描画は不透明の回で、体より先）が、薄い縁や体の向こう側から透けて見えるため。夜は木が暗いので、光る体の上で水玉模様になる。透明感と液体感を最も損なっている。安い直し方は次のどちらか。(a) 木の材質を transparent:true（alpha=1）にし、renderOrder を体より大きくする。体が先に深度を書くので、体の向こうと中の木は消え、手前の木だけ残る。(b) 森を背の稜線の輪郭にだけ残し、側面と胴の木は減らす。夜は木の縁にも体の冷たい光を少し乗せる。
+  - 第2の問題：**部品の継ぎ目**。胴・背の山・肩・首は別々の閉じた塊で、互いにめり込んでいる。それぞれの縁（thin・edge）が体の内側にも青白い線として出るので、「風船を重ねた」ように見える。安い直し方：部品ごとに uniform（例：seam）を持たせ、めり込む部品（背の山・肩・首）では縁の発光と alpha の低下を弱める。腕と頭は縁を残す（胴との隙間を読ませるため）。
+  - 透明の重なりと描画順：transparent＋depthWrite:true で、three は物体の中心で奥から手前へ並べる。分かれた部品（手前の腕と腹）は正しい。めり込んだ部品と、ノイズで凹んだ一つの塊の自己重なり（FrontSide）は順序が決まらないので、縁がまだらに抜けることがある（上の seam で目立たなくなる）。雲（clouds.js）は depthTest:false の空として先に描くので、巨人より手前の雲（HERO は約1250m）があっても巨人が上に描かれる。これは既存の制約で、今は目立たない。反射とプローブでは pixel uniform が主カメラの値のままなので、光の粒の大きさがずれる（影響は小さい）。
+  - 低コストの追加案（優先順。どれも追加の描画回は 0）：(1) 上の木の直し。(2) 中心を濃紺に締める（thin の指数を上げ、deep を暗く）。参照のように「暗い芯＋明るい縁」の対比を強める。(3) 濡れた艶：月か太陽と空の Fresnel 反射を細い帯で足す（数行の ALU）。これがいちばん液体らしく見える。(4) ごく遅いゆらぎ：頂点シェーダで法線方向に 1〜2m、周期20〜40秒の低周波の揺れ。木の頂点シェーダにも同じ式を入れれば木は浮かない。(5) 内部の流動：模様を取る座標を、時間でゆっくり動かすノイズでずらす（2回の取得）。模様を光の粒と同じく視線方向の奥（q+v*深さ）で取ると、視差で中に厚みが出る。(6) 光の粒：参照のような細かい粒を縁の近くに増やす（chance を上げ、半径は小さく）。夜以外も、ごく弱く残す。屈折（背景をゆがめる）は画面の写しが必要で、描画が1回増えるので見送りを推奨。
+  - 次の担当への注意：評価に必要な画像が足りない。通常 fov（61）の夜・夕方・昼の各1枚と、10秒ずらした2枚（流動とゆらぎの確認）を、低・高で撮る。
+- 20:55 **claude-b 完了**（未コミット）。統合版 test-results/r9/weathercheck/dist-final（巨人あり、`quality=low&hour=13`、通常プレイ）で、起動 → 雨＋強風 → 晴れ を通した。エラー0（play-final/）。
+  - claude-b が編集したファイル：src/render/rain.js（近い雨粒を薄く）、src/bridge.js（遠目にも読める風化）、src/render/clouds.js（撮影専用の ?cloudsession=N）。npm test 130件成功。
+  - 検証の道具は test-results/r9/weathercheck/tools/ にある：play-walk.mjs（通常プレイ・ゲーム時間基準の天気切替）、probe-walk2.mjs（キーイベント記録）、check.json・bridge.json・branch.json・late.json（shoot.mjs 用）。
+  - 未確認（人に依頼）：(1) 起動直後に最初の W だけ進まない（dist-before でも同じ。headless 特有の可能性が高い）。実機で確かめる。(2) 強風で細い枝がしなるかを、木の近くで目で確かめる（変位は最大約5cm）。(3) 実機の GPU とスマホでの雨・曇天の負荷。
+  - 次の担当へ：橋のほかに、看板の錆・電柱の木肌など、REF_INFO4「使用感」のうちまだ手を付けていないものは未着手。
+- 20:28 **design 完了**（計画のみ。src・docs は未変更、撮影・ビルドなし）：notes/WORLD_PLAN.md を新規作成。要点：(1) 世界はシードと座標だけで決まる純関数で、64m のチャンクごとに作る（森の近景の格子 GEOMETRY=64 と同じ大きさ）。再訪の再現は保存に頼らず、作り直せば同じになることで保証する。(2) 谷底と村から見える景色は保護区。例外は南の切れ目の出口の通路（z 68〜152）だけで、`?world=1` のときだけ変わる。いまの ground() は |z|>73 で丘の式になって川が埋まり、woodland.js の森の縁の2列の木は道と川の上に立っているので、通路は削る必要がある。(3) 山との整合：生成する高さの下敷きに ridges.js の surfaceHeight（描いている三角形の補間）を使い、川の谷筋だけを削る。読み込んだ所の山並みとインポスターは、被覆マスク（64m/テクセル）で discard する。(4) 川と道は riverX・pathX と |z|≤60 で一致させ、その先はシードの蛇行で上流・下流へ延ばす。水位の傾き .0028 を保てば、川の反射の平面（water/index.js の channelPlane）が下流でも使える。(5) 最初の試作 P1a は `?world=1`（既定は無効）で下流へ 600m。南を選んだのは、巨人（北 r1300）・防災スピーカーの音源（北 z=-330）・見えない道の音（z=-105）と干渉せず、wide の影と森の輪の中に収まるため。(6) 浮動原点は P4（原点から 6km までは無しで足りる）。セーブは localStorage の minase.world.v1。テストは継ぎ目・決定性・村の不変など11種。担当の分担（A〜G）、受入基準、リスク13件、ユーザーへの質問6件（15章）を記載。
+  - 参考記事2件は WebFetch の権限が拒否され**未照合**（回避はしていない）。マインクラフト式の手法（多ノイズのバイオーム、区画の格子配置）は一般知識によると明記した。記事の本文を貼ってもらうか、WebFetch を許可してもらえれば照合できる。
+  - 次の担当へ：まずユーザーに WORLD_PLAN.md 15章の Q1〜Q6 を確認する。そのあと、P0（world/seed.js・height.js・biome.js の純関数とテスト、surfaceHeight の不連続の計測）から着手する。P0 は画面を変えない。
+
+### 2026-12-17 第9回 世界の地形基盤 P0（claude-b worldp0、Astra の指示）※追記のみ・随時更新
+- 着手：docs/REF_INFO5.md と notes/WORLD_PLAN.md に沿い、**P0 の地形基盤だけ**を実装する。範囲は src/world/ 配下の純関数（seed・height・biome 等。three を import しない）と専用テスト（tests/world-*.test.js）、node での計測。南（下流）を暫定の試作方向とする。長期目標は無限に歩けること。
+- 禁止・不変：既存の村・描画・walk・歩行境界は変更しない（land.js・ridges.js・terrain.js・walk.js は読むだけ）。docs 変更・commit/push・破壊操作・サーバー・ブラウザ・ビルドなし。遠景・影・反射・既存の改善は保持。**見える距離で巨人や木を消す案（WORLD_PLAN 7章の「700m で隠す」など）は不採用**とユーザー判断済み。
+- 検証する項目：山（surfaceHeight）との高度差、負の座標、チャンクの継ぎ目、再訪の再現性。関数の契約と計測結果をここと worklog に記録する。
+- 20:41 節目と完了（未コミット）：新規 src/world/ の6ファイル（seed.js・ridge-field.js・course.js・height.js・biome.js・chunk.js。どれも three・DOM・Math.random を使わない純関数）、tests/world-height・world-chunks・world-biome.test.js（18件）、計測 scripts/world-measure.mjs（node のみ。結果 test-results/r9/worldp0/measure.json と measure-seed12345.json）。既存のファイルは**1つも変更していない**（land.js・ridges.js・terrain.js・walk.js は読むだけ）。画面・撮影・歩行は変わらない（どこからも import されていない）。
+- **関数の契約**（座標は m、既存と同じ。seed の既定は WORLD_SEED=0x6d696e61、GEN_VERSION=1）：
+  - seed.js：`hash32(...ints)`（32bit）、`lattice`、`rngFor(seed, SALT.x, ...ints)`（land.js の random を使う。用途ごとに別の列）、`noise1/noise2/fbm2(seed, salt, …)`（値ノイズ、quintic で C²、floor で負の座標も連続）。
+  - ridge-field.js：ridges.js の build・tierHeight の**写し**（three なし）。`meshTierHeight`・`meshRidgeHeight` は ridges.js と**ビット単位で同じ**（テストで照合。ridges.js を変えたらテストが落ちる）。`ridgeBase(x,z)` は連続版：各段の縁の RIM=.12 の幅で、その段の高さを他の段の最高値へ寄せる（max が飛ばない）。`{y, tier, v, mesh}` を返す。
+  - course.js：`riverCourse(z,seed)`・`pathCourse(z,seed)` は **|z|≤75 で riverX・pathX と完全に同じ**、75〜140 で C¹ に移る。山並みの輪の中は `routeTable()`（描いている山の最も低い鞍部を通る動的計画法の経路。25m 刻み、|Δx|≤12、**シードに依存しない**。初回 約25ms）、z 1100〜1300 でシードの蛇行へ移り、その先は無限。川は z の関数なので折り返さない。道は常に西岸で、川の中心から 6.5m 以上（出口の中は 7m、152m より先は 7〜23m）。`waterLevel = waterLine`（傾き .0028 のまま無限。反射の平面を共有できる）。`floodLevel(z)`：村の中 |z|≤70 は 0、外は水面＋0.5m へ（70〜250 で移る）。`valleyHalfWidth(z,seed)`：出口は 6m＋道、420m より先は 20〜120m＋道。
+  - height.js：`worldHeight(x,z,seed)`。HOME（x ±151、z −151〜152）の中で |z|≤68 は **ground と完全に同じ**。HOME の縁から 41m（192m、チャンクの境）までは ground と外の高さを smooth で混ぜる。外は `mountainHeight`（ridgeBase。最外の輪の稜線より後ろの裏斜面で `farHeight` へ移る）。|z|>68 では `valleyProfile`（ground の川の断面と同じ式の河床と岸、氾濫原、壁。出口の中は 45°、外はシードで 21〜32°）と min を取って谷を削る（68〜76 で効き始める）。`baseHeight`（削る前）、`carveDepth`（削った深さ）、`worldNormal`（eps 0.5m の中心差分。メッシュの細かさに依存しない）、`relief`・`farHeight`（輪の外。氾濫原より常に 8m 以上高い。最大 約330m）。
+  - biome.js：多ノイズ方式。E（氾濫原からの高さ/220m）・W（本流への近さ）・S（人里。原点から 600m 以内は 1）の3つで、代表点のいちばん近いバイオームを選ぶ（田園・河原・谷戸棚田・雑木林竹林・杉の山。集落は今後の配置の層で扱う）。`biomeAt` は `{id, index, weights(和1), params}` を返す。
+  - chunk.js：64m 四方。`chunkOf` は floor（−0.5→−1、−0→0）。`sampleChunk(cx,cz,{step∈1,2,4,8, seed, normals})` は heights・normal・carve の型付き配列。頂点の座標を整数から作るので、隣のチャンクと共有する縁はビット単位で同じになる。`chunkHash` は再訪の指紋、`chunksWithin` は近い順のチャンク一覧。
+- **計測結果**（既定のシード。seed=12345 でもほぼ同じ。数値は measure.json）：
+  - **山の高さの不連続（R2）**：描いている山並み（ridges.js の surfaceHeight）は、段の外縁で 1m 進むと最大 **54.9m** 落ちる（方位218°、r=761m、段2の外縁。方位ごとの最大の中央値 12.5m）。連続版の worldHeight は最大 **3.1m/1m**（段の縁の斜面。歩けない急斜面だが段差ではない）、中央値 1.6m。
+  - 連続版と描いている山の差（輪の中 r 200〜1250m、15万点）：**81.6% が 1mm 以内**、p90 10.1m、p99 56m、最大 119m（大きい差は最外の輪の稜線より後ろで、遠景の地形へ移る所。村からは稜線の裏で見えない）。
+  - **山との高度差**（川の上の、描いている山と谷底の差。南）：z=200 で 4m、400 で 32m、600 で 90m、900 で 111m、1200 で **227m**、1300 で 188m、輪の外（1400m〜）は無し。直線（x=0）の川との比較：z=500 で 45 対 54m、900 で 111 対 120m、1100 で 193 対 204m（経路の探索で 5〜10m 浅くなる程度）。北は z=−800 で 55 対 76m、−1200 で 166 対 206m。**南の切れ目は谷ではなく鞍部で、輪を抜けるには最大 約230m の峡谷になる**。輪の外は遠景の地形が低く（谷底から 30〜70m）、谷戸の幅に戻る。
+  - 村の不変：HOME の中 |z|≤68 の 27万点で ground と**差 0**（3つのシード）。削られる出口の幅（carveDepth>1cm）：南 z=90 で x −5.5〜21.5、110 で −18.5〜33、150 で −22.5〜49（最深 12.7m。村の丘が 10〜13m あるので 45° の壁でこの幅になる）。北も同様（z=−150 で −29.5〜35.5）。
+  - 連続性（0.25m ごと、村の外の線5本）：最大 0.32m（南の出口を横切る線、丘の斜面）。負の象限の線 0.07m。
+  - チャンク：1チャンク（1m 格子、法線つき）23ms、高さだけ 9ms（node、1スレッド）。縁の**ビット差 0**（負の番号を含む10組×全 LOD の組）。LOD の T 字の継ぎ目の誤差は最大 **1.58m**（1m の縁と 8m の縁の直線補間の差。急斜面。P1 でスカートか縁の頂点合わせが要る）。**再訪**：チャンク(3,7) の指紋が、単独・ほかの50チャンクの後・モジュールの再読み込みの後で同じ。Math.random を呼ばない（差し替えて確認）。シードを変えると輪の外が変わり、村と輪の中の山は変わらない。
+  - 水：本流の中心の深さは最小 0.145m、岸（中心から 8m）は水面より最小 0.38m 上（z 80〜5000m）。上流の北も同じ余裕（村の北端の 0.19m から 0.5m へ移す。最初の版では北の岸が水面より 0.09m しか高くなく、テストで見つけて直した）。
+  - バイオーム（南の谷 ±600m・z 200〜2000）：雑木林 52%、谷戸 22%、田園 14%、杉 10%、河原 3%。
+- **巨人・木を見える距離で消す案は不採用**（ユーザー判断）。WORLD_PLAN の 7章「700m で巨人を隠す」と 4.5「carve で削られる所の木を除く」はこの判断と衝突するので、P1 以降はそれ以外の方法を考える（例：峡谷の壁に沿って木を下げて植え直す、巨人は北の山の裏の歩く範囲を保ち、谷を北へ延ばすときは巨人の足の位置を worldHeight で取り直す）。P0 は `carveDepth` を出すだけで、何も消していない。
+- 残る課題・次の手順：(1) 峡谷が最大 230m と深い。村から見える稜線を残すと、こうなる。浅くしたい場合は、水面の傾きを堰で変える（WORLD_PLAN 4.2）か、峡谷の区間をトンネル・切り通しにするかを決める。(2) 輪の中を歩くとき、描いている山のメッシュが谷の上に最大 227m 浮く。近くはマスクで捨てられるが、中距離（例：z=600 から 1200 の方向）では峡谷の所に山が見えてしまう。P1/P3 で中距離のチャンクの遠景が要る。(3) LOD の継ぎ目（1.58m）。(4) 参考記事2件はまだ照合していない。(5) 次は WORLD_PLAN の P1a（チャンクの読み込みと描画、`?world=1`）。担当 B の差し込み（main・terrain・walk）は、ユーザーが変更を許可してから行う。
+
+### 2026-12-18 第9回 液体の巨人の仕上げ（Claude liquidfinal、Astra の指示）※追記のみ・随時更新
+- 10:00 着手：livinggiant（12-17 20:34 の j-day が最後、中断）を引き継ぐ。目標はユーザー要望「半透明で液体っぽくもあり…透けていて…でも光る部分もあり…それでいて巨大」（参照 docs/スクリーンショット 2026-12-17 161922.png）。雲の影に見えない生物感、濡れた艶、ごく遅い流動、部分発光。giantreview の指摘（背の森の木が透けて黒い水玉、部品の継ぎ目の縁の線）を直す。編集は src/daidara.js・src/daidara-skin.js（巨人専用）・専用テスト（tests/daidara*.test.js）のみ。比較は mountain/f-night/w300.png と同じ視点＋電柱のない通常歩行視点、昼夜・高低を実ブラウザ（route.fulfill、サーバーなし）で。出力 test-results/r9/liquidfinal/。遠景・反射・影は維持。docs 変更・commit/push・破壊操作・サーバー起動なし。
+
+### 2026-12-18 第9回 カーブミラー 再開（Claude mirrorfinal、Astra の指示）※追記のみ
+- 10:00 着手：中断した mirror 担当の結果（test-results/r9/mirror/）と現変更（未接続の src/render/mirror-faces.js）を確認し、カーブミラーのプローブの安全な不要再描画削減を検証して完了させる。遠景・反射・影は維持。既存撮影を優先し、不足分だけ専用ビルドで短いブラウザ比較（route.fulfill、サーバーなし）。出力 test-results/r9/mirrorfinal/。巨人・world は他担当で触らない。docs 変更・commit・push・破壊操作なし。
+
+### 2026-12-18 第9回 チャンクの読み込み・解放の基盤 P1a（Claude stream、Astra の指示）※追記のみ・随時更新
+- 10:00 着手：REF_INFO5・WORLD_PLAN 8章・worldp0 の完了記録（上の節）を踏まえ、P1a のうち**チャンクの読み込み・解放の基盤**だけを実装する。編集は src/world/ の新規モジュールと専用テスト（tests/world-stream*.test.js）のみ。既存の村・main.js・terrain.js・walk.js などは変更しない（どこからも import しない）。node で再訪の再現性・負の座標・連続移動・急な移動（瞬間移動）・解放漏れ・負荷上限を検証する。出力 test-results/r9/stream/。ブラウザ・ビルド・サーバーなし。遠景（山並み・森のインポスター）は消さない前提で、将来の描画統合の手順を記録する。docs 変更・commit/push・破壊操作なし。
+- 10:02 節目：前担当の結果の読み取り。(1) 面の間引き（mirror-faces.js の mirrorFaces）は効果なし：鏡が視野にある 13003 例すべてで田の水面（water/paddy.js）も視野にあり、田はプローブの立方体を全方向で読むため、6面とも常に必要（sweep-before.log）。magenta 試験でも鏡の外の画素が変わる。よって接続しない。(2) 代わりに、時間による更新（低4秒・高0.78秒）を「鏡の表側が直接か川・水たまりの面の映りで見える時」だけに限定。視野内の 35.2%（4572/13003）は裏側しか見えない（sweep の own=0 かつ images=0）。太陽・天気・街灯による焼き直しは従来どおりどこからでも行い、撮影（dt≤0）も従来どおり常に更新（静止画は不変）。田は鏡が画面外のとき既に焼き直しだけを待っているので、扱いは同じ。
+- 10:02 実装：mirror-faces.js に frontVisible（キャップの頂点の接平面の表側に目があるか、水面で折り返した目も、slack .1）を追加し冒頭に不採用の理由を記載。daylight.js の時間更新の条件に1項を追加（capSamples は1回だけ計算）。tests/mirror-faces.test.js 3件。npm test 154件成功。次：専用ビルド（同じスナップショットで daylight.js だけ HEAD に戻した before）と、前担当の trace.mjs を裏側の視点に広げた短い比較。
+- 10:04 節目：新規 src/world/stream.js（読み込み・解放の状態機械と予算）・mask.js（被覆マスク 128²）・chunk-terrain.js（チャンクの頂点配列・スカート・三角形補間）と tests/world-stream.test.js（13件）が通った。途中で見つけた不具合：視線の向きの片方の成分が未指定だと優先度が NaN になり並び順が壊れる→修正済み。次は実寸（1m 格子）の node 計測。
+- 10:06 **完了**（未コミット）。新規 src/world/stream.js・mask.js・chunk-terrain.js と tests/world-stream.test.js（13件）、計測 test-results/r9/stream/measure.mjs（結果 measure.json）。既存ファイル・main.js・村は**変更なし**（どこからも import されていない。画面・撮影は不変）。npm test 167件すべて成功。
+- **関数の契約**：
+  - stream.js `createChunkStream(opts)`：状態は 待ち→生成中（Promise のとき）→準備済み→表示→解放。解放した準備済み・表示の中身はバイト上限つき LRU に入り、再訪で作り直さずに戻る（正しさはキャッシュに依存しない）。`update(x,z,{dirX,dirZ})` を毎フレーム呼ぶ。読み込み 80m・解放 144m（ヒステリシス）、村の歩行範囲（`villageWalk`：|x|≤55・|z|≤65）ではヒステリシスなしで全部解放、村のチャンク [-3,2]²（`outsideHome`）は作らない。上限：`maxChunks` 32・`maxBytes` 64MB・`cacheBytes` 16MB・`buildsPerTick` 1・`showsPerTick` 2・`budgetMs`（`now` を注入）。足元 `criticalRadius` 16m 以内だけは上限を無視して即時（瞬間移動の直後に足元が無い状態を作らない）。視線の前方を優先（`backBias`）。生成の失敗は `retryTicks` 後に再試行。描画側は `onShow(payload)`・`onHide(payload)`・`onDispose(payload)` で受ける。マスクの更新は onShow/onHide と同じ update の中。`coverage(x,z)`→'home'|'shown'|'pending'|'none'、`heightAt(x,z)`（描く三角形と同じ補間）、`audit()`（生存数・バイト・表示と非表示の釣り合い・マスクの数を照合）、`dispose()`（遅れて届いた非同期の結果も届いた時点で破棄）。`p1aRegion`（南 cz 3〜12、川から ±250m）を `allow` に渡せば P1a の帯だけになる。
+  - mask.js `createCoverageMask(128)`：1テクセル＝1チャンク、原点中心 8192m、行は z。範囲外は折り返さず `outside` に数える。`version` は変化したときだけ増える（GPU への再送の判定用）。
+  - chunk-terrain.js `chunkTerrain(cx,cz,{step,seed,skirt=2})`：位置はチャンク原点からの局所座標（遠方でも float32 の精度を保つ。メッシュを chunkOrigin に置く）、法線は worldNormal、Uint16 の索引、四角形は (i+1,j)–(i,j+1) の対角線で分割し上向き。スカート 2m（worldp0 の LOD の T 字 1.58m を隠す）。`heightIn` は描く三角形の補間。`transferList` はワーカーからの転送用。
+- **検証（node、tests/world-stream.test.js）**：再訪（下流 900m を往復、キャッシュあり・なしの両方で、表示した全チャンクが単独で作り直した結果とバイト単位で一致）／経路に依らない（3方向から同じ地点へ来て、読み込み半径の全チャンクが表示・解放半径の外は無い）／負の座標（4象限・0またぎ・マスクの範囲外）／連続移動（1.4m/s と 6m/s、60fps で足元が毎フレーム表示済み、非常生成 0、1フレームの生成・表示 ≤1）／急な移動（瞬間移動の update で古いチャンクを全部隠し、足元は同じ update で表示、戻るとキャッシュから生成 0）／解放漏れ（非同期の生成を順不同・遅延で返し、3000 update のランダム歩行と瞬間移動、途中解放の後着を破棄、dispose 後の生存 0・表示と非表示が同数・二重破棄 0）／負荷上限（チャンク数・バイト・キャッシュ・1フレームの生成と表示・時間の予算）／生成の失敗の再試行／P1a の帯の外を読まない・道と川の上は z≥192 で常に表示／Math.random を使わない／村の歩行範囲では 0 チャンク（外から戻っても）。
+- **計測（measure.json、node 1スレッド、この PC）**：1チャンクの生成は 1m 格子で **約45〜110ms**（中央値 83ms、193KB、4485頂点）、2m 格子 14ms（52KB）、4m 4ms、8m 0.9ms。半径 80m で最大 14チャンク、144m で 32。P1a の道を 830m まで往復：高（1m）歩行・走行・自由移動 40m/s のどれも**足元が欠けたフレーム 0**、非常生成 0、ピーク 15〜16チャンク・2.8〜3.0MB（上限 64MB の 5%）、キャッシュ 5〜6MB、往路 32 生成・復路はキャッシュ 22。モバイル（2m・64/128m）は 12チャンク・0.6MB。終点を村の中（z=60）にすると 0 チャンク。dispose 後の生存 0。**メインスレッドで 1m 格子を作ると1回の update が最大 83ms になる**ので、描画統合ではワーカーが必須（2m 格子でも 18ms）。
+- **遠景は消さない**：この基盤は被覆マスクを作るだけで、山並みと森のインポスターは何も消していない。将来の統合でも、マスクで捨てるのは「表示済みの近景チャンクの真上の画素」だけ。チャンクを隠すのと同じ update でマスクも戻すので、山並みに穴は開かない。巨人・木を距離で消す案は不採用のまま。
+- **将来の描画統合の手順**（いずれも既存ファイルの変更が要るので、ユーザーの許可のあとに行う。WORLD_PLAN 11章の担当 B）：
+  1. src/world/worker.js（新規）：`chunkTerrain` をモジュールワーカーで呼び、`transferList` で返す（audio/giant-worker.js と同じ作り方）。stream の `build` は Promise を返す関数にする（stream 側は対応済み・テスト済み）。メインでは `showsPerTick` で GPU への送りを分散し、必要なら `budgetMs`＋`now: performance.now`。
+  2. src/world/chunk-mesh.js（新規、three を使う唯一の層）：onShow で BufferGeometry（position・normal・index、roadData・soilData・poolData は当面 0 埋め）を作り、mesh.position を chunkOrigin に置く。材質は terrain.js の地面の材質を共有（`ctx.groundMaterial` の差し込み口が要る）。onHide で scene から外し、onDispose で geometry.dispose()（材質は共有なので捨てない）。影は castShadow/receiveShadow を村の地面と同じに、far の影の追従は担当 E。
+  3. main.js（数行）：`?world=1` のときだけ動的 import して stream を作り、毎フレーム `update(camera.x, camera.z, {dirX, dirZ})`。capture では既定で作らない（`?world=0` の撮影の画素同一を保つ）。
+  4. マスク：mask.data を DataTexture(RedFormat, 128²) にし、`mask.version` が変わったフレームだけ needsUpdate。ridges.js の断片シェーダと grove/impostor.js に「世界の xz → uv、値が 1 なら discard」を1行ずつ。村のチャンクは作らないので、村から見える遠景は変わらない。
+  5. walk.js：`clearPoint` の外側で `stream.coverage` が 'shown' なら `heightAt` で足元の高さを取る（描く三角形と同じ補間）。'pending'/'none' なら進ませない（瞬間移動の直後も足元は critical で即時表示されるので止まらない）。
+  6. ブラウザ確認：test-results/r9/stream/ に route.fulfill で撮影（サーバーなし）。`?world=0` の画素同一、南へ往復の同地点比較、マスクの境目の継ぎ目。
+- 残る課題：(1) 地面の属性（roadData・soilData・poolData）を世界の関数から作る式が無い（P1b）。(2) 縫い目の帯（151〜192m）と出口の通路（z 68〜152）は terrain.js の担当で未着手。(3) LOD の切り替え（遠いチャンクを 4m・8m で）は chunkTerrain が対応済みだが、stream は1種類の step だけを扱う。必要なら LOD ごとに stream を2つ作るか、step をチャンクの距離で選ぶ拡張をする。(4) 実機 GPU とワーカー込みの時間は未計測。
+
+### 2026-12-18 第9回 Comfy Tatami による古い木板の PBR 生成（Claude tatami、Astra の指示）※追記のみ・随時更新
+- 着手：最優先は Comfy-Org/Comfy-Tatami の採用（生成に時間がかかってもよい）。開発時だけローカルで実際に生成する担当。まず既存 ComfyUI・Python・CPU/RAM/GPU・空き容量・ネットワークと公式配布の実要件を確認して記録する。利用できるなら隔離環境に公式モデルだけを入れ、自作の古い木板タイル1枚（source.png）から画像→PBR を生成し、test-results/r9/tatami/maps/ に basecolor・normal（DirectX）・roughness・ao・height を出す。モデル・環境は git 対象外。クラウド・外部への画像送信・有料・sudo・常駐サーバーは使わない。困難なら正確な障害と再現手順を notes/TATAMI.md へ。ゲームへの取り込みは別担当。src・docs は変更しない。commit/push・破壊操作なし。遠景・反射・影は触らない。
+
+### 2026-12-18 第9回 Comfy Tatami の木板の取り込み・表示（Claude tatamiimport、Astra の指示）※追記のみ・随時更新
+- 着手：Comfy Tatami の出力（test-results/r9/tatami/maps/ の basecolor.png・normal.png（DirectX）・roughness.png・ao.png・height.png）を開発時に検査・変換し、古民家の木板1か所に組み込む最小構成を作る担当。生成は別担当（tatami）。実素材が無いあいだは既存の描画・ビルドを変えず、ダミーを同梱しない。試験用素材は専用ビルド（test-results/r9/tatamiimport/）でだけ使う。ゲーム中の生成・AI 依存・不要な通信なし。メモリと負荷を考える。色空間・法線の Y・素材が無いときのフォールバックをテストする。高低のブラウザ比較（route.fulfill、サーバーなし）。取り込み手順は notes/TATAMI_IMPORT.md（notes/TATAMI.md は生成担当のもの）。docs 変更・commit/push・破壊操作・サーバー起動なし。遠景・反射・影は維持。着手時点で maps/ は未作成。
+- 10:30 環境の確認（実測）：既存の ComfyUI は**無し**（~ 以下に該当なし）。Python はシステム 3.14.4、uv あり（隔離環境は uv で作る）、git-lfs あり。CPU Intel Core Ultra 5 235H 14スレッド、RAM 15.7GB（空き約 9.4GB）、スワップ 4GB。**NVIDIA GPU なし**（nvidia-smi 無し。/dev/dxg は WSL の内蔵 Intel GPU で、PyTorch から使うには sudo の apt が要るので使わない）→ **CPU だけで生成**。空き容量 / に 850GB（C: は 3.6GB しかないので使わない）。HF への接続は可、実測 約 11MB/s。
+- 公式配布の実要件（HF API と README・公式ワークフロー image_tatami_i2mat.json で確認）：Apache-2.0、gated ではない。必要なファイルは diffusion_models/qwen_image_edit_2509_int8_convrot.safetensors（**20.5GB**、Qwen-Image-Edit-2509 の int8）、LoRA 5本（各 1.70GB、basecolor・normal・height・roughness・ao）、Marigold v2 の VAE 3本（各 254MB）、条件の埋め込み 3本（各 2.5MB）。合計 約 **29.8GB**。テキストエンコーダは不要（条件は埋め込みのファイル）。公式ワークフローは各マップ **1 ステップ**（ManualSigmas "0.5, 0"、DisableNoise、euler、ModelSamplingAuraFlow 1.73 img_to_img_velocity、SeamlessTiling＋SeamlessTilingVAE、MarigoldV2PostProcess、SaveImageAdvanced）。学習は 1024px の切り抜き。height は 16bit、他は 8bit で保存。
+- 懸念：本体 20.5GB が RAM（15.7GB＋スワップ 4GB）より大きい。CPU で LoRA を重みに焼き込むと新しいメモリに 20GB 以上が要り、メモリ不足になりうる。重みをファイルの mmap のまま層ごとに使い、LoRA を計算時に当てる方式で動かせるかを試す。サーバー（main.py）は起動せず、ComfyUI の実行部をスクリプトから直接呼ぶ。隔離環境は ~/tatami/（リポジトリの外）。
+- 10:27 完了（未コミット）：専用ビルド test-results/r9/mirrorfinal/dist-{before,after}（同一スナップショット、差は daylight.js のみ、ともに build 成功）。通常プレイ経路の比較（route.fulfill、サーバーなし、エラー0）：低で鏡の裏側にいる24フレームのプローブ面 8→2（進行中の1周の残りだけ）、高で裏側8フレーム 8→0 面・三角形 -14%。裏側の静止画は低・高ともバイト同一（川・水たまり・田も同じ）。表側の差は鏡の内側だけ（更新時刻のずれ、PSNR 約60dB）。表側に戻ると即座に更新が始まる。焼き直し（太陽・天気・街灯）と撮影は従来どおり。遠景・反射・影は不変。npm test 154件成功。詳細 test-results/r9/mirrorfinal/README.md。
+- 残り・申し送り：(1) mirror-faces.js の mirrorFaces/facesNear/cosToFace は今は撮影スクリプト（r9/mirror の sweep・magenta）からしか使われない。消すかどうかはユーザー判断（削除は未実施）。(2) geometry 担当の他の候補（近景の影の振り向きによる描き直し、低画質の静止中の反射間隔）は未着手で担当外。(3) 実機 GPU での体感差は未計測。
+- 11:05 liquidfinal 節目（低画質 800×450、route.fulfill、エラー0）。原因と対処：(1) 体の部品（IcosahedronGeometry）は頂点を共有しておらず、法線が面ごとで氷やビニールの多面体に見えた → lump() で mergeVertices し滑らかな法線に。(2) 背の森の黒い水玉＝不透明の木が先に描かれ、半透明の体越しに透けていた → 木の材質を transparent（alpha=1）・renderOrder 1 にして体の後に描く（体の深度で奥の木が消える）。丸い広葉樹の玉は滑らかな肌の上で点に見えるので、低い円錐に変更。夜は体の光が木の裾を照らす。(3) 継ぎ目＝部品どうしがめり込む所の縁の光 → 各部品の大まかな楕円体（userData.radius）の逆行列を毎フレーム uniform bodies[16] に入れ、他の部品の中・表面近くでは縁の光・Fresnel を弱める（open）。部品ごとに頂点属性 part。(4) 昼に灰色の雲に見えた原因：体の大半が「稜線の霞」の移行帯（mist−15〜+140m）に入り全距離の霞を受けていた＋体の色が露出に対して暗すぎ、film.js の 1.3km の霞の下限（黒でも約 92,103,117）に沈んでいた。帯を mist−25〜+35m に薄くし、昼は空の光を散乱する澄んだ水の色（uniform water=(.025,.2,.28)）を加えた。体の半分を覆っていた暗い流れ（墨）を細い渦に絞った（暗いと霞の灰色になる）。昼の芯の alpha は .97 に戻した（日の当たる入道雲は HDR で体より何倍も明るく、1割でも透けると体が消える）。(5) 液体感：ゆっくり流れるうねりで傾けた法線に空の Fresnel 反射と太陽のきらめき、体の中の集光の網（昼）、奥行きのある渦の模様（視線方向に 30m 奥で取る）。(6) 部分発光：夜は流れに沿ってゆっくり上る光の筋（昼も弱く）、縁近くに多い細かい光の粒、目を強めた。撮影 test-results/r9/liquidfinal/（sheet-<版>-low.png、zoom-*.png、実験 exp1〜9）。比較視点は w300（mountain/f-night と同じ）・field300（-10,30 の田、電柱なし）・w300z/w310z（fov18 の望遠、10秒差）。次：高画質、昼夕の確認、専用テスト、全テスト。
+
+## 第9回再開（2026-12-18）
+ダイダラボッチの肌と背の森の変更を引き継ぎ、両画質の歩行と昼夕の比較を開始。出力先は test-results/r9/resumed/。
+
+打ち合わせ前の依頼で中断。修正前の全テスト36ファイルと低画質歩行が成功。src/daidara-skin.js で目の smoothstep の上下限と反射の計算を修正し、ビルド成功。次は修正後の全テスト、高画質歩行、両画質で視点 0,22,-.011,.2083,300 の13・18・21時を比較。test-results/r9/resumed/dist が修正前、fixed が修正後。
+
+### 第9回 再開後の検証
+修正後の npm test は36ファイル成功。両画質の再撮影を開始。村外の地形は、上限100バイトのテストで60バイトの非同期処理が9件同時に完了し、540バイトを保持する不具合を再現した。受け取り時に実サイズを確認して超過分を解放するよう変更し、専用14件が成功。次は WORLD_PLAN 8章に沿って地形生成をワーカーで試す。村の通常描画にはまだ組み込まない。
+
+### 第9回 ワーカーのブラウザ検証を再開
+既存の歩行ログとワーカー実装を確認。保存画像の比較では13・18・21時の高画質は差分なし、低画質は順に28・24・9画素。地形の保持上限と足元の優先順位を検証中。
+
+Chromiumの実ワーカーでstep=2、上限60000バイト、x=672から64mずつ5地点で2地点がNaN。足元に限り遠い隣接区画を解放して5/5成功、ピーク51840バイト、終了時残存0。さらにmaxChunks=1で格子の角(640,640)に立つと隣を選ぶ問題を修正、専用16件成功。Claude Aがワーカー、Bが歩行と巨人の再検証中。
+
+第9回 続き。生成待ちのまま範囲外に出た区画を除外し、生成済みは保持。workerは既存のtransferList使用。chunk-mesh.jsでThree.js化、地面の材質をctx.groundMaterialに保持しUVに区画の平行移動を反映。非表示時にGPUバッファを解放、CPU配列だけ再訪用に保持。通常画面で村外の読み込みは無効。負座標・再訪のレイ交差と足元が一致、npm test 38ファイルと専用ビルド成功。次は被覆マスクと地面の継ぎ目。
+
+第9回 terrain-layer.jsで表示範囲が変わる時だけDataTextureを更新。resumed/mesh.mjsでChromium実描画（確認用法線材質、x=-672→672→-672）、各1描画、空画素0、終了後テクスチャとジオメトリ0。村の通常画面には未接続。resumed/current-low 13時はdist-lowとPNG一致、fixed-lowとは28画素差。Aのscripts/world-worker-check.mjsはagent0/full.log両画質で高さ3191+3250件不一致0、解放後0。全38テスト成功。Aは更新の負荷を追加調査、Bは歩行撮影中。
+
+### 第9回 再開分の検証完了
+Claude A・Bの結果は test-results/r9/{agent0,agent1,perf}/。Bはdist・fixed両画質で21時の歩行と視点移動完了。保存済み昼夕夜の巨人部分に差なし、21時の通常起動直後は輪郭が薄い。Aは静止中の再計算と配列確保を削減。Node静止時7506→105 B/回、6m/sで平均4.93→3.79µs、30m/sは5.71→5.90µs。Aの再計測で未追跡のtest-results/r9/stream/measure.jsonの日時・所要時間を上書き。最終npm test 38ファイル、最適化後のafter-perf.log両画質、scripts/world-mesh-check.mjsの6描画（空画素0、解放後0）成功。次は通常起動に混ぜず村外の地面の材質と遠景マスクの境界を専用画面で確認。南の出口・歩行範囲は未変更。

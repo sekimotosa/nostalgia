@@ -31,7 +31,10 @@ const TOWERS = [
 const HERO = { x: -1250, z: -140, width: 1700, depth: 1100, aspect: ASPECT[5] * .9, shape: 5, angle: -.27, age: .42, life: 1500 }
 const CUMULUS = 55
 
-export function makeField(seed = 5) {
+// session: 0 keeps every cycle as authored (captures, tests); any other
+// value re-rolls each cloud born after the start (REF_INFO4 雲: the opening
+// sky stays fixed, the clouds that form later differ from visit to visit).
+export function makeField(seed = 5, session = 0) {
   const r = random(seed)
   const towers = TOWERS.map(([az, dist, width, shape, age], i) => {
     const a = az * Math.PI / 180
@@ -42,7 +45,7 @@ export function makeField(seed = 5) {
       life: (70 + 30 * r()) * 60, age, seed: r() }
   })
   const small = Array.from({ length: CUMULUS }, (_, i) => ({ index: i, life: (12 + 12 * r()) * 60, age: r(), seed: r() }))
-  return { towers, small }
+  return { towers, small, session: session >>> 0 }
 }
 
 // Growth: flat and eroded at birth, full in mid life, evaporating at the end.
@@ -54,13 +57,25 @@ function stage(u, grow, decay) {
 
 export function cloudsAt(field, t) {
   const out = []
-  for (const c of field.towers) {
-    const cycle = t / c.life + c.age, u = cycle - Math.floor(cycle)
+  const session = field.session || 0
+  field.towers.forEach((c, i) => {
+    const cycle = t / c.life + c.age, k = Math.floor(cycle), u = cycle - k
     const { height, bias } = stage(u, .38, .16)
     const drift = (u - c.age) * c.life * TOWER_DRIFT
-    out.push(instance(c.x + WIND[0] * drift, c.z + WIND[1] * drift, BASE - 120 + 60 * c.seed, c.width, c.depth,
-      c.width * c.aspect * height, c.angle, c.mirror, c.shape, bias, c.seed, true))
-  }
+    let { x, z, width, depth, aspect, angle, mirror, shape, seed } = c
+    if (session && k > 0) {
+      // A new tower over the mountains: somewhere else along the same
+      // stretch of horizon, its own size and build.
+      const q = n => hash(session, i, k, n)
+      const az = Math.atan2(x, -z) + (q(1) - .5) * .7, dist = Math.hypot(x, z) * (.85 + .3 * q(2))
+      x = Math.sin(az) * dist; z = -Math.cos(az) * dist
+      width *= .8 + .4 * q(3); depth = width * (.85 + .3 * q(4))
+      if (shape !== ANVIL) { shape = Math.floor(q(5) * 4); angle = q(6) * 6.283; mirror = q(7) < .5 }
+      aspect = ASPECT[shape] * (.88 + .24 * q(8)); seed = q(9)
+    }
+    out.push(instance(x + WIND[0] * drift, z + WIND[1] * drift, BASE - 120 + 60 * seed, width, depth,
+      width * aspect * height, angle, mirror, shape, bias, seed, true))
+  })
   {
     const h = HERO, u = h.age + t / h.life
     const { height, bias } = stage(u, .15, .2)
@@ -70,7 +85,8 @@ export function cloudsAt(field, t) {
   for (const c of field.small) {
     const cycle = t / c.life + c.age, k = Math.floor(cycle), u = cycle - k
     const { height, bias } = stage(u, .2, .25)
-    const q = (n) => hash(c.index, k, n)
+    // The cumulus overhead at the start stay as authored; later ones re-roll.
+    const q = session && k > 0 ? (n) => hash(session, c.index, k, n) : (n) => hash(c.index, k, n)
     // Spawn so the whole life drifts across the layer around the valley.
     const width = 900 + 2100 * q(3) ** 1.3, shape = 3 + Math.floor(q(4) * 4)
     let x = (q(1) - .5) * 15e3, z = (q(2) - .5) * 15e3

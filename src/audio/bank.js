@@ -156,27 +156,49 @@ function frogs(seed, seconds = 8) {
   return sound(toRms(soften(toRms(x, .18), .7), .18))
 }
 
-// Babbling water: Minnaert bubble chirps (clustered by a slow cycle) over a
-// low rush and a little high hiss. Mono cycle of `seconds`.
+// A shallow stream over stones (せせらぎ, REF_INFO4 川の効果音). The old
+// version rang bubbles of 1.3–7 mm (470–2500 Hz), sparse enough that each
+// big one was heard on its own: a steady "poko poko", boiling rather than
+// running water. Here the bubbles are small (0.5–2.6 mm, 1.3–6.5 kHz), many
+// and short, so they fuse into the bright, liquid chatter of a riffle; a
+// rare mid-sized one keeps the water wet without bubbling. Under them, a
+// gurgle: band noise whose level flickers at 8–20 Hz like water slipping
+// over a lip, a low rush and the high hiss of broken water.
+// Mono cycle of `seconds`; levels = [chatter, rush, hiss, gurgle].
 function water(seed, seconds, bubbles, levels) {
   const r = rng(seed), n = Math.round(seconds * RATE)
   const babble = new Float32Array(n), mod = slowNoise(r, seconds, 3)
-  const count = Math.round(bubbles * seconds)
+  const count = Math.round(bubbles * seconds * 5)
   for (let made = 0; made < count;) {
     const s = Math.floor(r() * n)
-    if (r() > .2 + .8 * mod(s / RATE)) continue
+    if (r() > .35 + .65 * mod(s / RATE)) continue
     made++
-    const radius = Math.exp(Math.log(1.3) + r() * Math.log(7 / 1.3)), f = 3260 / radius
-    ping(babble, s, f, .043 * f + .0014 * f ** 1.5, radius ** .6 * (.3 + .7 * r()),
-      { rise: .15 + .6 * r(), loop: true, attack: .0003, tail: 4 })
+    const mid = r() < .03
+    const radius = mid ? 2.6 + 1.2 * r() : Math.exp(Math.log(.5) + r() * Math.log(2.6 / .5)), f = 3260 / radius
+    ping(babble, s, f, .07 * f + .0016 * f ** 1.5, radius ** .8 * (.25 + .75 * r()) * (mid ? .45 : 1),
+      { rise: .1 + .4 * r(), loop: true, attack: .0004, tail: 4 })
   }
-  filter(babble, 'highpass', 220, .7, { loop: true })
+  filter(babble, 'highpass', 900, .7, { loop: true })
   toRms(babble, levels[0])
+  // Gurgle: a flickering envelope (random knots every 40–120 ms, smoothed).
+  const gurgle = white(n, r)
+  filter(gurgle, 'bandpass', 1100, .7, { loop: true })
+  filter(gurgle, 'bandpass', 1500, .6, { loop: true })
+  const knots = []
+  for (let t = 0; t < seconds;) { knots.push([t, r() ** 2]); t += .04 + .08 * r() }
+  for (let k = 0, i = 0; i < n; i++) {
+    const t = i / RATE
+    while (k + 1 < knots.length && knots[k + 1][0] <= t) k++
+    const [a, va] = knots[k], [b, vb] = knots[k + 1] ?? [seconds, knots[0][1]]
+    const u = (t - a) / (b - a), e = va + (vb - va) * u * u * (3 - 2 * u)
+    gurgle[i] *= e * (.4 + .6 * mod(t))
+  }
+  add(babble, toRms(gurgle, levels[3] ?? levels[0] * .5))
   const rush = white(n, r)
   filter(rush, 'lowpass', 420, .7, { loop: true }); filter(rush, 'lowpass', 420, .7, { loop: true })
   add(babble, toRms(rush, levels[1]))
   const hiss = white(n, r), swell = slowNoise(r, seconds, 5)
-  filter(hiss, 'bandpass', 2600, .5, { loop: true })
+  filter(hiss, 'bandpass', 3200, .5, { loop: true })
   for (let i = 0; i < n; i++) hiss[i] *= .4 + .6 * swell(i / RATE)
   add(babble, toRms(hiss, levels[2]))
   filter(babble, 'highpass', 60, .7, { loop: true })
@@ -389,8 +411,8 @@ const recipes = [
   ['tsuku', [() => tsuku(31)]],
   ['higurashi', [() => higurashi(33), () => higurashi(34)]],
   ['frogs', [() => frogs(35), () => frogs(36)]],
-  ['riffle', [() => water(41, 6, 150, [.16, .05, .05]), () => water(42, 6, 130, [.16, .06, .045])]],
-  ['flow', [() => water(43, 6, 40, [.08, .07, .015])]],
+  ['riffle', [() => water(41, 6, 150, [.12, .05, .07, .08]), () => water(42, 6, 130, [.12, .06, .065, .075])]],
+  ['flow', [() => water(43, 6, 40, [.05, .07, .025, .05])]],
   ['wind', [() => sound(pink(8 * RATE, rng(51)), pink(8 * RATE, rng(52)))]],
   ['gravel', variants(6, 61, gravel)],
   ['concrete', variants(5, 62, r => hard(r, false))],

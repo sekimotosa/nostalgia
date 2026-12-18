@@ -1,4 +1,5 @@
 import { CustomBlending, OneFactor, OneMinusSrcAlphaFactor } from 'three'
+import { weatherUniforms } from '../render/weather.js'
 
 // Shared surface finishing for the hand-built materials: real specular
 // reflections of the sky for glossy surfaces, and procedural weathering in world
@@ -79,11 +80,12 @@ export function weather(material, ctx, { splash = .45, streaks = .5, dust = 0, r
   }
   return chain(material, 'weather', shader => {
     shader.uniforms.grimeNoise = { value: ctx.noiseTexture }
+    shader.uniforms.grimeSoak = weatherUniforms.soak
     shader.vertexShader = 'varying vec3 grimeWorld;\nvarying vec3 grimeNormal;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         grimeWorld = (modelMatrix * vec4(transformed, 1.)).xyz;
         grimeNormal = normalize(mat3(modelMatrix) * objectNormal);`)
-    shader.fragmentShader = 'uniform sampler2D grimeNoise;\nvarying vec3 grimeWorld;\nvarying vec3 grimeNormal;\nfloat grimeMask;\nfloat grimeWet;\n'
+    shader.fragmentShader = 'uniform sampler2D grimeNoise;\nuniform float grimeSoak;\nvarying vec3 grimeWorld;\nvarying vec3 grimeNormal;\nfloat grimeMask;\nfloat grimeWet;\nfloat grimeRain;\n'
       + shader.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
           {
@@ -111,10 +113,20 @@ export function weather(material, ctx, { splash = .45, streaks = .5, dust = 0, r
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.6, .53, .42) * (.8 + .3 * n1), clamp(dusty, 0., 1.) * .75);
             grimeMask = clamp(splashed + dusty, 0., 1.);
             grimeWet = (1. - smoothstep(0., .07, h)) * (1. - max(up, 0.));
+            // Rain (weather soak): what faces the sky darkens first; walls wet
+            // from the splash zone up and in runs below the streaks, the
+            // overhangs' undersides stay dry.
+            grimeRain = 0.;
+            if (grimeSoak > 0.) {
+              float facing = max(up, 0.) * 1.3 + (1. - abs(up)) * (.55 * splashed + .4 * column + .25 * n1) + (1. - smoothstep(0., .5, h)) * .35;
+              grimeRain = smoothstep(.15, .7, grimeSoak * (facing + .15) - .35 * n3 + .15) * smoothstep(-.6, -.2, up);
+              diffuseColor.rgb *= 1. - .38 * grimeRain;
+            }
           }`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           roughnessFactor = mix(roughnessFactor, max(roughnessFactor, .93), grimeMask);
-          roughnessFactor = mix(roughnessFactor, .45, grimeWet * .5);`)
+          roughnessFactor = mix(roughnessFactor, .45, grimeWet * .5);
+          roughnessFactor = mix(roughnessFactor, min(roughnessFactor, .24), grimeRain);`)
   })
 }
 

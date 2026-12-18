@@ -292,3 +292,93 @@ Culling and performance follow after these land.
 - 15:52 final 検証（低・13時、route.fulfill、before＝dist-base／after＝dist、終了コード0・エラー0）：晴天は前後でバイト同一または PSNR 101.6dB、描画数・三角形数・虫の数は同一。強風だけではトンボ 17/29 が残る。雨＋強風ではトンボ 0/29・チョウ 0/4、短冊は約40°持ち上がる（sheet-bell.png）。晴れに戻すと全数が戻る。成果 test-results/r8/final/。
 - 15:53 final 完了（未コミット）：air.js・fabric.js・tests/weather-fauna.test.js。統合状態で npm test 114件成功、production build 成功（test-results/r8/final/dist）。RENDERING.md の古くなった記述（風と布、虫の雨宿り、7.1 の状態、10章）を修正。HANDOFF 冒頭の第8回の案内を更新。
 - 第8回の総括：全担当が完了、すべて未コミット。今朝の版にあった歩くと停止する不具合は直り、新版は高画質・低画質ともエラーなしで歩ける（walk）。未検証：実機の GPU とスマホの速さ、人の耳での試聴、通常プレイで天気が変わる途中の見た目、高画質での再読み込み、陽炎と埃の実機での見え方、参考資料の照合。詳細は HANDOFF 末尾の「第8回の総括」。
+
+### 2026-12-17 第9回（Claude、REF_INFO4）
+- 16:40 着手：REF_INFO4 の川のふち・曇雨の空・雨の濡れ・強風・橋・ダイダラボッチ・雲のランダム性。基準 test-results/r9/dist-before（npm test 成功）。詳細は HANDOFF 末尾。
+- 18:50 中断（ネットワーク切断のため）。成果と次の手順は HANDOFF 末尾の第9回の節。未コミット。
+- 18:03 claude-b（第9回 再開 検証担当）着手：全テスト、橋・枝・曇天・新生雲の前後比較、通常歩行の天気切替、必要な改善。出力 test-results/r9/weathercheck/。巨人・音は他担当で編集しない。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第9回 ダイダラボッチと音（Claude giant）
+- 18:05 着手：巨人の撮影と調整（稜線・山肌・歩行・距離感、独自造形は維持）、距離遅延つきの出現音・地響き（鳴き声なし）、無効時・時間飛び・音量・負荷の検証。編集は daidara.js・main.js の巨人の行・src/audio/ の巨人の音・専用テストのみ。出力 test-results/r9/mountain/。詳細は HANDOFF 末尾。
+- 18:42 Claude giant 再開（前担当が終了コード143で中断）：mountain/ の既存出力確認→高画質・巨人あり／なし負荷比較の不足分、音の安全性、全テスト・起動回帰・ビルド。出力 test-results/r9/giantfinal/。
+- 18:44 giant 再開 節目：giant.js のうなり停止で新しいループを誤って切断する不具合を修正、回帰テスト追加（全130件成功）。専用ビルド giantfinal/dist。高画質の巨人あり／なし負荷比較と通常起動の回帰を実行中。
+- 18:52 giant 再開 完了（未コミット）：高画質で巨人の方向は +100 draws（+4.1%）、+87万三角形（+9.4%）、+25 geometries。背を向けた視点と隠れている時間は巨人なしと同一。通常起動は巨人あり・なしともエラー0（巨人の音のチャンクは最初の操作の後だけ読み込む）。音の誤切断を修正。全130件成功、build 成功。成果 test-results/r9/giantfinal/。試聴と実機の負荷は未検証。
+- 19:10 claude-b 節目：通常プレイで 晴→曇→雨＋強風→晴 を完走（エラー0、test-results/r9/weathercheck/play-after/）。近い雨粒の白線を rain.js で薄く。最初の歩行が効かない件を調査中。
+- 19:45 claude-b：最初の W が効かない件は dist-before でも同じ（既存・headless の可能性、実機確認を依頼）。npm test 130件成功。橋・枝・曇天・新生雲を撮影中。
+
+### 2026-12-17 第9回 三角形の内訳の調査（Claude geometry）
+- 着手：低画質の約800万三角形の内訳（主描画・影・反射・再描画）を既存ログから調査。ソース編集・ブラウザ・ビルドなし。出力 test-results/r9/geometry/。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第9回 入力担当（Claude input）
+- 20:00 着手：通常プレイで最初の W が効かない件の原因特定（ブラウザ・ビルドなし、入力コード・撮影スクリプト・ログの読解と単体テスト）。修正は入力専用ファイル＋専用テスト、またはスクリプト修正版を test-results/r9/input/。詳細は HANDOFF 末尾。
+- 終了：約800万は撮影の最初の1フレーム（影とプローブをその場で全部描く）の値。低 start@13 の内訳は、プローブ6面 約320万、far＋wide の影 約115万、近景の影 約45万、反射2回 166万、目 144万。通常の毎フレームは約320〜390万。削減候補はミラーのプローブ更新を時間でなくフレームと内容で決める、振り向きによる影の描き直しを抑える、低画質で静止中の反射の間隔を延ばす、物体別の集計を作る、の順。集計は test-results/r9/geometry/（passes.tsv）。ソース変更なし。詳細は HANDOFF 末尾。
+- 20:05 input 完了：最初の W は効いている（入力の不具合ではなく、画像の読み違え）。根拠は3つ。(1) キーのログで keydown〜keyup の間にキー解除の経路が働いていない。(2) node で本物の walker を動かすと、最初の W も2回目も 3.528m 進む（3件成功）。(3) 撮影画像の電柱の位置から逆算すると、最初の W で、新版・作業開始時の版とも約4.1m 進んでいる。ソースは変更なし。claude-b の実機確認の依頼は不要。成果は test-results/r9/input/（first-key.test.mjs・pole-distance.mjs・probe-walk3.mjs・result.txt）。詳細は HANDOFF 末尾。
+- 20:30 claude-b 節目：橋の風化を遠目でも読めるよう強化（bridge.js）、曇天・雨・新生雲の乱数・低高の比較を撮影（test-results/r9/weathercheck/shots/）。枝のしなりは最大約5cmで近くでないと見えない。npm test 130件成功、dist-final ビルド成功。
+
+### 2026-12-17 第9回 田の水面・生き物・陽炎（Claude paddyreview）
+- 20:11 着手：REF_INFO4「未実装？」の田の水面・水生生物・陽炎に限定。既存実装と保存画像の調査、明確な不具合だけ専用モジュール＋単体テストで修正。ブラウザ・サーバー・docs 変更・commit なし。出力 test-results/r9/paddyreview/。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第9回 カーブミラー（Claude mirror）
+- 20:11 着手：カーブミラーの環境プローブの更新条件と映り込みを確認し、必要のない再描画だけを減らす（追従は維持、根拠のない間隔延長なし）。出力 test-results/r9/mirror/。main.js は変更を避ける。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第9回 生物感と透明感の巨人（Claude livinggiant）
+- 20:12 着手：巨人が夜に雲の影に見える件（ユーザー最優先）。参照 docs/スクリーンショット 161922 の前傾の頭・長い腕・胴との隙間・時間差の歩行・深い青の内部と透ける縁・青白い輪郭・漂う光で再設計。編集 src/daidara.js・巨人専用ファイル・専用テスト。出力 test-results/r9/livinggiant/。詳細は HANDOFF 末尾。
+- 20:14 paddyreview 節目：陽炎が雨上がりの濡れた地面（weather soak）を無視して晴れ直後に全開に戻る不具合を summer.js で修正（film.js は soak を渡す1か所）。乾いた地面では従来と同一。tests/heat-wet.test.js 3件成功。
+- 20:16 paddyreview 完了（未コミット）：田の水面・水生生物・陽炎は3つとも実装済みだが、稲に隠れる・魚が暗く小さい・陽炎は約2画素で地平の帯だけ、のため普段は見えないと判断。陽炎の雨上がりの不具合を修正（summer.js・film.js 1か所、tests/heat-wet.test.js）。npm test 133件成功、ビルド成功。改善の優先順（陽炎を道の先へ／田の水面の窓／田の生き物／魚のきらめき）と撮影計画は test-results/r9/paddyreview/README.md。ブラウザ撮影は未実施。
+
+### 2026-12-17 第9回 巨人の透明感レビュー（Claude giantreview）
+- ユーザー補足（巨人）：「半透明で液体っぽくもあり…透けていて…でも光る部分もあり…みたいな。それでいて巨大。」→ 半透明・液体感・透け・部分発光・巨大感を巨人の最優先基準にする。
+- 着手：レビューのみ（参照画像 161922、daidara-skin.js・daidara.js、livinggiant の生成画像）。src 変更・ブラウザ・ビルドなし。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第9回 世界の連続生成の設計（claude-b design）
+- 20:19 着手：REF_INFO5 の村の外の自動生成について、実コードを根拠に notes/WORLD_PLAN.md へ計画を書く（計画のみ、src 変更・撮影・ビルドなし）。詳細は HANDOFF 末尾。
+- 20:21 giantreview 完了（レビューのみ、src・docs 未変更）：w300z（夜・望遠）で、生き物の形として読める点は改善した。最大の問題は、背の森の木が透けて黒い水玉に見えること（木を transparent にして体の後に描くか、森を稜線だけにする）。次は部品の継ぎ目の縁の線。液体感（艶・ゆらぎ）と内部の流動はまだ無い。低コストの追加案は、芯を濃紺に締める、Fresnel の艶、頂点の低周波のゆらぎ、模様の座標のずらしと奥行き、細かい光の粒。詳細は HANDOFF 末尾。昼と通常 fov の画像は未評価。
+- 20:55 claude-b 完了：統合版（巨人あり）の通常プレイで 雨＋強風→晴れ をエラー0で確認（test-results/r9/weathercheck/play-final/）。変更は rain.js・bridge.js・clouds.js。npm test 130件成功。未確認：最初の W（実機）、枝のしなりの目視、実機の負荷。詳細は HANDOFF 末尾。
+- 20:28 design 完了：notes/WORLD_PLAN.md を作成（計画のみ、src・docs は未変更）。シード固定の64mチャンクと純関数の世界、村の保護区と南の出口の通路、surfaceHeight を下敷きにした山との整合と被覆マスク、川と道の延長、P0〜P5 の段階移行（最初の試作は ?world=1 で下流600m）、継ぎ目テスト、担当の分担、受入基準、リスク、ユーザーへの質問6件。参考記事2件は WebFetch が拒否され未照合。詳細は HANDOFF 末尾。
+
+### 2026-12-17 第9回 世界の地形基盤 P0（claude-b worldp0）
+- 着手：REF_INFO5・WORLD_PLAN に沿い P0 の地形基盤のみ（src/world/ の純関数・tests/world-*.test.js・node 計測）。南を暫定の試作方向。既存の村・描画・walk・境界は変更しない。見える距離で巨人や木を消す案は不採用。詳細は HANDOFF 末尾。
+- 節目：src/world/（seed・ridge-field・course・height・biome・chunk）と tests/world-*.test.js（18件）、scripts/world-measure.mjs を新規作成。既存ファイルは未変更。npm test 151件成功（133＋18）。
+- 計測（test-results/r9/worldp0/measure.json）：描いている山並みは段の外縁で 1m に最大 54.9m 落ちる。連続版の worldHeight は最大 3.1m/1m。山と谷底の差は南 z=600 で 90m、1200 で 227m（南の切れ目は鞍部で、峡谷になる）。HOME の中 |z|≤68 は ground と差 0。チャンクの縁のビット差 0（負の番号・全 LOD）、LOD の T 字の誤差 1.58m、再訪の指紋は一致。1チャンク 23ms。北の岸が水面すれすれ（0.09m）だった不具合をテストで見つけて修正（外は水面＋0.5m）。
+- 完了（未コミット）。巨人・木を見える距離で消す案は不採用のため、WORLD_PLAN の該当2か所は P1 以降で別案にする。次は P1a（読み込みと描画）。既存ファイルへの差し込みはユーザーの許可が要る。詳細と関数の契約は HANDOFF 末尾。
+
+### 2026-12-18 第9回 液体の巨人の仕上げ（Claude liquidfinal）
+- 10:00 着手：livinggiant の中断を引継ぎ。半透明・液体感・部分発光・巨大感、背の森の黒い水玉と部品の継ぎ目を解決。編集は daidara.js・daidara-skin.js・専用テストのみ。出力 test-results/r9/liquidfinal/。詳細は HANDOFF 末尾。
+
+### 2026-12-18 第9回 カーブミラー 再開（Claude mirrorfinal）
+- 10:00 着手：中断した mirror の結果と未接続の mirror-faces.js を確認し、プローブの不要再描画削減を検証して完了させる。出力 test-results/r9/mirrorfinal/。詳細は HANDOFF 末尾。
+
+### 2026-12-18 第9回 チャンクの読み込み・解放の基盤 P1a（Claude stream）
+- 10:00 着手：src/world/ の新規モジュール＋専用テストのみで、読み込み・解放・予算・再訪の基盤を作る。既存ファイルと main は変更しない。node で検証。出力 test-results/r9/stream/。詳細は HANDOFF 末尾。
+- 10:02 節目 mirrorfinal：面の間引きは田がプローブ全6面を読むため効果なし（不採用）。代わりに時間更新を「鏡の表側が直接か水面の映りで見える時」に限定（視野内の 35% は裏側のみ）。焼き直し・撮影は従来どおり。daylight.js・mirror-faces.js・tests/mirror-faces.test.js、npm test 154件成功。ブラウザ比較へ。
+- 10:04 節目：新規 src/world/stream.js（読み込み・解放の状態機械と予算）・mask.js（被覆マスク 128²）・chunk-terrain.js（チャンクの頂点配列・スカート・三角形補間）と tests/world-stream.test.js（13件）が通った。途中で見つけた不具合：視線の向きの片方の成分が未指定だと優先度が NaN になり並び順が壊れる→修正済み。次は実寸（1m 格子）の node 計測。
+- 10:06 完了（未コミット）：新規 src/world/stream.js・mask.js・chunk-terrain.js、tests/world-stream.test.js（13件）、test-results/r9/stream/measure.mjs と measure.json。既存ファイル・main は変更なし。npm test 167件成功。検証：再訪のバイト一致（キャッシュあり・なし）、負の座標、連続移動（1.4・6m/s で足元の欠け 0）、瞬間移動（同じ update で旧チャンクを全解放・足元を即時表示）、非同期の途中解放を含む解放漏れ 0、上限（数・バイト・キャッシュ・1フレームの生成と表示・時間）。計測：1m 格子 1チャンク 約45〜110ms・193KB → 描画統合ではワーカー必須。P1a の往復でピーク 15チャンク・2.8MB、自由移動 40m/s でも足元の欠け 0。遠景（山並み・森）は消していない（マスクを作るだけ）。描画統合の手順6段は HANDOFF 末尾。
+
+### 2026-12-18 第9回 Comfy Tatami で古い木板の PBR 生成（Claude tatami）
+- 着手：環境と公式配布の実要件を確認し、可能ならローカルの隔離環境に公式モデルだけを入れて source.png（自作の古い木板）から basecolor・normal（DirectX）・roughness・ao・height を test-results/r9/tatami/maps/ に生成。困難なら notes/TATAMI.md に障害と手順。src・docs 変更なし。詳細は HANDOFF 末尾。
+
+### 2026-12-18 第9回 Comfy Tatami の木板の取り込み・表示（Claude tatamiimport）
+- 着手：tatami の maps（basecolor・normal（DirectX）・roughness・ao・height）を開発時に検査・変換し、古民家の木板1か所に組み込む最小構成。実素材が無ければ既存描画・ビルドを維持しダミー同梱なし、試験用素材は専用ビルドのみ。出力 test-results/r9/tatamiimport/、手順は notes/TATAMI_IMPORT.md。着手時点で maps/ は未作成。詳細は HANDOFF 末尾。
+- 10:30 環境（実測）：ComfyUI 無し、Python 3.14＋uv、CPU 14スレッド、RAM 15.7GB（空き 9.4GB）＋スワップ 4GB、NVIDIA GPU なし（CPU のみで生成）、空き 850GB、HF 約 11MB/s。公式配布は合計 約 29.8GB（本体 int8 20.5GB＋LoRA 5×1.7GB＋VAE 3＋埋め込み 3）、Apache-2.0、各マップ 1 ステップ。本体が RAM より大きいのが最大の懸念。隔離環境は ~/tatami/（リポジトリ外）。
+- 10:27 完了 mirrorfinal（未コミット）：同一スナップショットの before/after 比較で、鏡の裏側にいる間のプローブの時間更新が止まる（低 8→2 面／24フレーム、高 8→0 面・三角形 -14%）。裏側の静止画は低・高ともバイト同一、表側の差は鏡の内側だけ。npm test 154件成功、build 成功。成果 test-results/r9/mirrorfinal/。
+- 11:05 liquidfinal 節目：多面体→滑らかな法線、背の木を体の後に描いて黒い水玉を解消、部品の楕円体で継ぎ目の縁を抑制、昼に灰色に沈む原因（霞の帯が厚い・体が暗すぎて film の霞の下限に沈む）を修正し澄んだ水色に、濡れた艶・集光・流れる光の筋・光の粒。低画質の昼夜で確認。詳細は HANDOFF 末尾。
+
+## 第9回再開（2026-12-18）
+ダイダラボッチの肌と背の森の変更を引き継ぎ、両画質の歩行と昼夕の比較を開始。出力先は test-results/r9/resumed/。
+
+打ち合わせ前の依頼で中断。修正前の全テスト36ファイルと低画質歩行が成功。src/daidara-skin.js で目の smoothstep の上下限と反射の計算を修正し、ビルド成功。次は修正後の全テスト、高画質歩行、両画質で視点 0,22,-.011,.2083,300 の13・18・21時を比較。test-results/r9/resumed/dist が修正前、fixed が修正後。
+
+### 第9回 再開後の検証
+修正後の npm test は36ファイル成功。両画質の再撮影を開始。村外の地形は、上限100バイトのテストで60バイトの非同期処理が9件同時に完了し、540バイトを保持する不具合を再現した。受け取り時に実サイズを確認して超過分を解放するよう変更し、専用14件が成功。次は WORLD_PLAN 8章に沿って地形生成をワーカーで試す。村の通常描画にはまだ組み込まない。
+
+### 第9回 ワーカーのブラウザ検証を再開
+既存の歩行ログとワーカー実装を確認。保存画像の比較では13・18・21時の高画質は差分なし、低画質は順に28・24・9画素。地形の保持上限と足元の優先順位を検証中。
+
+Chromiumの実ワーカーでstep=2、上限60000バイト、x=672から64mずつ5地点で2地点がNaN。足元に限り遠い隣接区画を解放して5/5成功、ピーク51840バイト、終了時残存0。さらにmaxChunks=1で格子の角(640,640)に立つと隣を選ぶ問題を修正、専用16件成功。Claude Aがワーカー、Bが歩行と巨人の再検証中。
+
+第9回 続き。生成待ちのまま範囲外に出た区画を除外し、生成済みは保持。workerは既存のtransferList使用。chunk-mesh.jsでThree.js化、地面の材質をctx.groundMaterialに保持しUVに区画の平行移動を反映。非表示時にGPUバッファを解放、CPU配列だけ再訪用に保持。通常画面で村外の読み込みは無効。負座標・再訪のレイ交差と足元が一致、npm test 38ファイルと専用ビルド成功。次は被覆マスクと地面の継ぎ目。
+
+第9回 terrain-layer.jsで表示範囲が変わる時だけDataTextureを更新。resumed/mesh.mjsでChromium実描画（確認用法線材質、x=-672→672→-672）、各1描画、空画素0、終了後テクスチャとジオメトリ0。村の通常画面には未接続。resumed/current-low 13時はdist-lowとPNG一致、fixed-lowとは28画素差。Aのscripts/world-worker-check.mjsはagent0/full.log両画質で高さ3191+3250件不一致0、解放後0。全38テスト成功。Aは更新の負荷を追加調査、Bは歩行撮影中。
+
+### 第9回 再開分の検証完了
+Claude A・Bの結果は test-results/r9/{agent0,agent1,perf}/。Bはdist・fixed両画質で21時の歩行と視点移動完了。保存済み昼夕夜の巨人部分に差なし、21時の通常起動直後は輪郭が薄い。Aは静止中の再計算と配列確保を削減。Node静止時7506→105 B/回、6m/sで平均4.93→3.79µs、30m/sは5.71→5.90µs。Aの再計測で未追跡のtest-results/r9/stream/measure.jsonの日時・所要時間を上書き。最終npm test 38ファイル、最適化後のafter-perf.log両画質、scripts/world-mesh-check.mjsの6描画（空画素0、解放後0）成功。次は通常起動に混ぜず村外の地面の材質と遠景マスクの境界を専用画面で確認。南の出口・歩行範囲は未変更。

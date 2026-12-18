@@ -39,9 +39,11 @@ function rooms(f) {
 
 function platform(f) {
   f.box('sugi',dark,-1.83,0.337,4.582,7.42,0.187,0.135)
+  // The veranda boards take the imported Tatami maps when there are any (tatami.js).
+  const board = f.materials.engawa ? 'engawa' : 'sugi'
   for (let i=0;i<7;i++) {
     const z = 3.694 + i*0.163
-    f.box('sugi',f.vary(0xba9571,0.119),-1.818,0.446,z,7.405,0.052,0.159)
+    f.box(board,f.vary(0xba9571,0.119),-1.818,0.446,z,7.405,0.052,0.159)
   }
   for (let i=0;i<=4;i++) {
     const x = -5.46 + i*1.82

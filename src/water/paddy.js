@@ -14,15 +14,22 @@ import { waterSunGLSL } from './sun.js'
 export { paddyLevel }
 
 const vertexShader=/*glsl*/`
+  attribute float edge;
+  uniform float pond;
   varying vec3 world;
+  varying float fieldSide;
   void main(){
-    world=position;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    // Rain tops the paddies up a little (weather pond).
+    vec3 raised=position+vec3(0.,.014*pond,0.);
+    world=raised;
+    fieldSide=edge;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(raised,1.);
   }
 `
 const fragmentShader=/*glsl*/`
   uniform vec2 zBounds;
   uniform vec2 resolution;
+  varying float fieldSide;
   uniform sampler2D bottom;
   uniform sampler2D depthMap;
   uniform sampler2D grain;
@@ -65,6 +72,9 @@ const fragmentShader=/*glsl*/`
     return fallback;
   }
   void main(){
+    // The grid's border cells reach past the levee; by the stream they would
+    // lay a sheet over its bank, which falls below the paddy level.
+    if(fieldSide<-.3)discard;
     vec2 uv=gl_FragCoord.xy/resolution;
     float z=texture2D(depthMap,uv).x;
     if(z<=gl_FragCoord.z)discard;
@@ -156,11 +166,13 @@ const fragmentShader=/*glsl*/`
 
 function paddyGeometry(){
   const step=.9, x0=-57, z0=-68, nx=Math.ceil(114/step)+1, nz=Math.ceil(136/step)+1
-  const position=[], index=[], wet=[]
+  const position=[], index=[], wet=[], edge=[]
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){
-    const x=x0+i*step, z=z0+j*step
+    const x=x0+i*step, z=z0+j*step, e=fieldEdge(x,z)
     position.push(x,paddyLevel,z)
-    wet.push(fieldEdge(x,z)>-.75)
+    // Signed distance to the levee foot (+ inside), interpolated per pixel.
+    edge.push(e)
+    wet.push(e>-.75)
   }
   for(let j=1;j<nz;j++)for(let i=1;i<nx;i++){
     const k=i+j*nx, q=[k-nx-1,k-nx,k-1,k]
@@ -168,6 +180,7 @@ function paddyGeometry(){
   }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(position,3))
+  g.setAttribute('edge',new T.Float32BufferAttribute(edge,1))
   g.setIndex(index)
   g.computeBoundingSphere()
   return g
@@ -186,7 +199,7 @@ export function makePaddy(ctx,common,light){
     } else area.z=0
   })
   const uniforms={
-    rainfall:common.rainfall,squall:common.squall,
+    rainfall:common.rainfall,squall:common.squall,pond:common.pond,
     waveMap:{value:map},waveArea:{value:area},
     resolution:common.resolution, zBounds:common.zBounds, bottom:common.bottom, depthMap:common.depthMap,
     grain:common.grain, ripple:common.ripple, sun:common.sun, elapsed:common.elapsed,

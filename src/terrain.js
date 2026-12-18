@@ -98,7 +98,7 @@ const functions=/*glsl*/`
   uniform sampler2D groundShade;
   uniform sampler2D surfaceAtlas;
   uniform sampler2D grain;
-  uniform float elapsed, rainfall;
+  uniform float elapsed, rainfall, soak, pond;
   vec3 surface(vec2 coord, vec2 quadrant) {
     vec2 p=abs(fract(.5*coord)*2.-1.);
     vec2 uv=quadrant+(.004+p*.492);
@@ -149,13 +149,27 @@ const albedo=/*glsl*/`
     base*=mix(vec3(1.),vec3(.6,.884,.746)*(.89+.86*rays),soil.a);
   }
   float contact=texture2D(groundShade,p/${groundSpan.toFixed(1)}+.5).r;
-  // Dusty, sun-baked earth is fully matte; damp mud around the puddles turns
-  // glossy quickly, so the sky smears across it in long broken streaks.
-  float shower=rainfall*(1.-wet)*(.8+.2*micro.z);
+  // Rain on dusty, sun-baked earth (weather soak, 0..1 over a couple of
+  // minutes): first the drops spot it, a few centimetres each, then the
+  // spots merge, hollows and bare earth before the grass and the shade of
+  // trees and eaves (contact). Damp mud turns glossy, so the grey sky smears
+  // across it in long broken streaks.
+  float drops=smoothstep(.0,.08,soak*1.5-texture2D(grain,p*.69).g);
+  float sheltered=contact*.6;
+  float merged=smoothstep(.25,.95,soak*(1.15-sheltered)+(medium.x-.5)*.45+(macro.y-.5)*.25-grass*.12)*smoothstep(0.,.15,soak);
+  float shower=max(drops*.75,merged)*(1.-wet)*(.8+.2*micro.z)*(1.-.7*sheltered);
+  // Standing water (pond): the ruts fill first, then the low, trodden patches
+  // of the lane and the yards; with long rain the films join up into puddles.
+  float lane=(1.-grass)*(1.-asphalt)*(1.-rocks)*(1.-soil.b);
+  float low=(1.-smoothstep(.06,.36,roads.z+(macro.y-.5)*.22))*(1.-smoothstep(-.3,.2,roads.x))*.85;
+  low=max(low,(roads.w*.7+(1.-smoothstep(-.4,.25,roads.x))*.45)*smoothstep(.45,.75,medium.z+macro.x*.35));
+  float film=lane*smoothstep(.0,.07,pond*1.25-(1.-low)*.9-(medium.y-.5)*.5-(micro.x-.5)*.12)*(1.-sheltered)*smoothstep(0.,.12,pond);
   base*=1.-.31*shower;
+  base=mix(base,base*vec3(.55,.56,.6),film);
   diffuseColor.rgb*=base*(1.-contact*.2);
-  float damp=smoothstep(.15,.85,wet);
-  float rough=clamp(1.-.84*damp-.48*shower*(1.-damp)-.1*asphalt+.06*micro.z-.25*damp*(micro.w-.5),.07,1.);
+  float damp=max(smoothstep(.15,.85,wet),film);
+  float rough=clamp(1.-.84*damp-.5*shower*(1.-damp)-.1*asphalt+.06*micro.z-.25*damp*(micro.w-.5),.07,1.);
+  rough=mix(rough,.03,film);
   float relief=dot(base,vec3(.24,.63,.13));
 `
 
@@ -165,16 +179,17 @@ export async function addGround(ctx) {
   tex.anisotropy=Math.min(8,ctx.renderer.capabilities.getMaxAnisotropy())
   ctx.surfaceAtlas=tex
   const material=new T.MeshStandardMaterial({color:0xffffff})
+  ctx.groundMaterial=material
   // Build once, after all lots and plants have registered their footprints.
   let shade
   material.onBeforeCompile=shader=>{
     shade ??= groundContact(ctx)
     Object.assign(shader.uniforms,{
-      rainfall:ctx.weather?.rain??{value:0},groundShade:{value:shade},grain:{value:ctx.noiseTexture},surfaceAtlas:{value:tex},elapsed:ctx.time
+      rainfall:ctx.weather?.rain??{value:0},soak:ctx.weather?.soak??{value:0},pond:ctx.weather?.pond??{value:0},groundShade:{value:shade},grain:{value:ctx.noiseTexture},surfaceAtlas:{value:tex},elapsed:ctx.time
     })
     shader.vertexShader=varyings+'attribute vec4 roadData;attribute vec4 soilData;attribute float poolData;\n'+shader.vertexShader
       .replace('#include <begin_vertex>',`#include <begin_vertex>
-        groundUv=position.xz;roads=roadData;soil=soilData;pool=poolData;`)
+        groundUv=position.xz+modelMatrix[3].xz;roads=roadData;soil=soilData;pool=poolData;`)
     shader.fragmentShader=varyings+functions+shader.fragmentShader
       .replace('#include <map_fragment>',albedo)
       .replace('#include <aomap_fragment>',`#include <aomap_fragment>
@@ -193,7 +208,7 @@ export async function addGround(ctx) {
         vec3 s=cross(b,normal), t=cross(normal,a);
         float det=dot(a,s);
         vec3 differential=dFdx(relief)*s+dFdy(relief)*t;
-        normal=normalize(abs(det)*normal-sign(det)*differential*mix(.0052,.011,rocks)*(1.-.75*damp));`)
+        normal=normalize(abs(det)*normal-sign(det)*differential*mix(.0052,.011,rocks)*(1.-.75*damp)*(1.-film));`)
   }
   sheen(material)
   const {geo,xs,zs}=geometry(ctx.low)

@@ -46,7 +46,7 @@ export const deckGLSL = /*glsl*/`
     n=mix(.5,n,exp(-dist*(1./22000.)));
     float o=weatherOvercast;
     // 曇り: lumpy stratocumulus with thin breaks; 雨: a closed, smoother slate deck.
-    float thick=clamp((n-.5)*mix(4.2,1.7,weatherRain)+o*1.3-.4,0.,1.);
+    float thick=clamp((n-.5)*mix(5.6,1.7,weatherRain)+o*1.3-.4,0.,1.);
     float alpha=clamp(o*1.45,0.,1.)*mix(.42,1.,smoothstep(0.,1.,thick));
     // Low down the eye looks through miles of it.
     alpha=mix(alpha,clamp(o*1.6,0.,1.),smoothstep(.3,0.,rd.y));
@@ -56,7 +56,16 @@ export const deckGLSL = /*glsl*/`
     float mu=max(0.,dot(rd,cloudSun));
     // Lit from above and through: thick cells are darker underneath. Rain
     // lowers and thickens it into slate.
-    vec3 base=vec3(.74,.78,.83)*mix(1.18,.56,deck.x)*mix(1.,.6,weatherRain);
+    vec3 base=vec3(.74,.78,.83)*mix(1.2,.48,deck.x)*mix(1.,.5,weatherRain);
+    // Under rain, ragged low scud races beneath the deck: darker, torn
+    // patches that drift faster than the layer above.
+    if(weatherRain>0.){
+      float y=max(rd.y,.03);
+      vec2 q=rd.xz*(900./y)+cloudWind.xz*cloudClock*(22.+30.*weatherWind);
+      float scud=texture(cloudNoise,vec3(q*(1./1500.),.83+cloudClock*.002)).r*.65+texture(cloudNoise,vec3(q*(1./520.)+.2,.29)).g*.35;
+      scud=smoothstep(.45,.72,scud)*exp(-900./y*(1./9000.));
+      base*=1.-.32*weatherRain*scud;
+    }
     // A brighter band low in the sky, where the deck is seen edge-on.
     base*=mix(1.1,1.,smoothstep(0.,.35,rd.y));
     // The sun as a pale patch where the deck thins (薄日).
@@ -119,7 +128,10 @@ export const cloudGLSL = /*glsl*/`
     c.vox=B.w;
     c.shape=floor(C.w);
     // Under rain the low cumulus swell into ragged, heavier scud.
-    c.bias=C.z+weatherRain*3.;
+    // Under a grey sky the convection dies: the 入道雲 (towers) sink and
+    // wear away with the overcast, the small cumulus swell and spread into
+    // flatter, greyer heaps. Rain clears them all (see clouds()).
+    c.bias=C.z+weatherRain*3.+weatherOvercast*mix(1.8,-9.,step(B.z,0.));
     c.seed=fract(C.w)*vec3(61.,37.,53.);
     vec3 lo=vec3(-c.size.x,0.,-c.size.z), hi=vec3(c.size.x,c.size.y,c.size.z);
     vec3 inv=1./c.d;
@@ -237,6 +249,8 @@ export const cloudGLSL = /*glsl*/`
   vec4 clouds(vec3 ro, vec3 rd, float pixel, int steps){
     vec3 col=vec3(0.); float T=1.; vec2 depth=vec2(0.);
     if(rd.y<-.01) return vec4(0.,0.,0.,1.);
+    // A settled rain: one closed deck, no cumulus at all (and no marching).
+    if(weatherRain>.985) return vec4(0.,0.,0.,1.);
     for(int i=0;i<${MAX_CLOUDS};i++){
       if(i>=cloudCount || T<.01) break;
       Cloud c; vec2 span;
@@ -250,8 +264,10 @@ export const cloudGLSL = /*glsl*/`
       // Beyond a few km the deck hides the towers: show the deck instead.
       // In rain the eye sees only the nearest ragged scud, dark, through the murk.
       if(weatherOvercast>.002){
-        float hide=clamp(weatherOvercast*1.25,0.,1.)*smoothstep(2200.,9000.,dist);
-        hide=max(hide,weatherRain*smoothstep(400.,3200.,dist)*.92);
+        float hide=clamp(weatherOvercast*1.25,0.,1.)*smoothstep(1400.,7000.,dist);
+        // Under the grey deck the heaps are grey too, their tops unlit.
+        col*=1.-.38*weatherOvercast;
+        hide=max(hide,weatherRain*mix(smoothstep(400.,3200.,dist)*.92,1.,smoothstep(.4,.95,weatherRain)));
         col*=(1.-hide)*mix(1.,.62,weatherRain);
         T=mix(T,1.,hide);
       }

@@ -56,6 +56,21 @@ function breezy(mat, ctx, leaf) {
   return mat
 }
 
+// Bark bends like the leaves (same flex attribute, same gusts): trunks and
+// limbs carry no flex and stay rigid; fine branches sway at their tips.
+function pliant(mat, ctx) {
+  const previous = mat.onBeforeCompile, key = mat.customProgramCacheKey()
+  mat.onBeforeCompile = (shader, renderer) => {
+    previous?.call(mat, shader, renderer)
+    shader.uniforms.summerTime = ctx.time
+    shader.uniforms.treeWind = ctx.weather?.wind ?? { value: 0 }
+    shader.vertexShader = 'uniform float summerTime, treeWind; attribute float flex;\n'
+      + shader.vertexShader.replace('#include <begin_vertex>', bend)
+  }
+  mat.customProgramCacheKey = () => key + '|pliant'
+  return mat
+}
+
 export function makeMaterials(ctx) {
   const loader = new TextureLoader()
   function map(name, repeat = false, normal = false) {
@@ -74,10 +89,10 @@ export function makeMaterials(ctx) {
   const solid = { side: DoubleSide, vertexColors: true }
   const cutout = { ...solid, alphaTest: .34, map: leaves }
   return {
-    wood: sheen(new MeshStandardMaterial({
+    wood: pliant(sheen(new MeshStandardMaterial({
       vertexColors: true, roughness: .89, map: map('bark', true),
       normalMap: map('bark-normal', true, true), normalScale: new Vector2(.69, .69)
-    })),
+    })), ctx),
     leaf: skylight(breezy(new MeshLambertMaterial(cutout), ctx, true)),
     petal: skylight(breezy(new MeshLambertMaterial(solid), ctx, true)),
     leafDepth: breezy(new MeshDepthMaterial({

@@ -35,16 +35,18 @@ export function summerEnabled(search = globalThis.location?.search ?? '') {
   return !(v === '0' || v === 'false' || v === 'off')
 }
 
-// sunY: sun elevation (sine). overcast, rain, wind: ctx.weather values or
-// undefined. Returns 0..1 weights for each part of the effect.
-export function summerFactors({ enabled = true, sunY = 1, sunlight = 1, overcast, rain, wind } = {}) {
+// sunY: sun elevation (sine). overcast, rain, wind, soak: ctx.weather values
+// or undefined. Returns 0..1 weights for each part of the effect.
+export function summerFactors({ enabled = true, sunY = 1, sunlight = 1, overcast, rain, wind, soak } = {}) {
   if (!enabled) return { clear: 0, day: 0, heat: 0, golden: 0, dust: 0, breeze: 0 }
   const grey = Math.max(unit(overcast?.value ?? overcast), .9 * unit(rain?.value ?? rain))
   const clear = 1 - smooth(.08, .8, grey)
   const up = smooth(-.02, .12, sunY) * unit(sunlight)
   const day = clear * up
-  // Heat haze needs a high sun on dry ground for a while: midday only.
-  const heat = day * smooth(.42, .78, sunY) * (1 - unit(rain?.value ?? rain))
+  // Heat haze needs a high sun on dry ground for a while: midday only. After
+  // a shower the soaked ground (weather.js soak) is cooled by evaporation and
+  // the shimmer comes back only as it dries, not the moment the rain stops.
+  const heat = day * smooth(.42, .78, sunY) * (1 - unit(rain?.value ?? rain)) * smooth(.6, .08, unit(soak?.value ?? soak))
   // Golden hour: the sun low but still up, the light warm and long.
   const golden = clear * smooth(.38, .1, sunY) * smooth(-.06, .03, sunY)
   // Motes catch direct sun only; strong wind clears them away somewhat.

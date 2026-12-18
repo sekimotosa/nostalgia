@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { bakeChannel } from './src/water/channel.js'
 import { bakeVolumes } from './src/render/cloud-volumes.js'
+import { tatamiPlugin } from './scripts/tatami/vite-plugin.mjs'
 
 // Rollup emits each snapshot beside the textures, names it by content, and
 // resolves the URL relative to the chunk even under a nested base or outDir.
@@ -26,7 +27,7 @@ function initialStatePlugin() {
 
 export default defineConfig({
   base: './',
-  plugins: [initialStatePlugin()],
+  plugins: [initialStatePlugin(), tatamiPlugin()],
   build: {
     target: 'es2022',
     rollupOptions: {

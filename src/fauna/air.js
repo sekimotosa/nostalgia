@@ -35,6 +35,14 @@ const touch = (...meshes) => {
 // builds and come back the same way as it clears. 0 = flying as on a fine day.
 export const shelter = weather =>
   Math.min(1, Math.max(weather?.rain?.value || 0, .45 * (weather?.wind?.value || 0)))
+// Dragonflies and butterflies fly by day: they settle into the grass as the
+// light goes (from about 18:30, all down by 19:30) and come up again after
+// dawn (5:00 to 6:00). hours: ctx.day.hours in [0, 24); unknown = day.
+export function roost(hours) {
+  if (!Number.isFinite(hours)) return 0
+  return Math.max(smooth(18.5, 19.4, hours), 1 - smooth(4.9, 5.9, hours))
+}
+const coverOf = ctx => Math.max(shelter(ctx.weather), roost(ctx.day?.hours))
 export const sheltered = (nerve, cover) => smooth(nerve, nerve + .18, cover)
 const nerves = (ctx, seed, n) => { const rng = ctx.random(seed); return Array.from({ length: n }, () => .1 + .7 * rng()) }
 const floorOf = ctx => (x, z) => Math.max(ctx.ground(x, z), ctx.waterLine(z))
@@ -184,7 +192,7 @@ function dragonflies(ctx, look, mats) {
   const pose = { p: v3(), yaw: 0, pitch: 0, flight: 0, drift: 0 }, m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), s = v3()
   const nerve = nerves(ctx, 4423, list.length), floor = floorOf(ctx)
   ctx.onUpdate((t, dt, camera) => {
-    const cover = shelter(ctx.weather)
+    const cover = coverOf(ctx)
     list.forEach((d, i) => {
       pose.drift = d.drift
       d.route(t, pose)
@@ -334,7 +342,7 @@ function butterflies(ctx, mats) {
   const p = v3(), a = v3(), b = v3(), s = v3(), m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler()
   const nerve = nerves(ctx, 6067, fly.length), floor = floorOf(ctx)
   ctx.onUpdate((t, dt, camera) => {
-    const cover = shelter(ctx.weather)
+    const cover = coverOf(ctx)
     fly.forEach((f, i) => {
       const lead = f.partner === undefined ? f : fly[f.partner]
       at(lead, t, p)

@@ -62,6 +62,10 @@ const dropVertex = /*glsl*/`
     // out before the box edge so the wrap is never seen.
     float on=step(fract(seed.w*91.7+seed.x*13.1),rainAmount);
     float fade=smoothstep(.3,1.1,dist)*(1.-smoothstep(rainBox.x*.3,rainBox.x*.48,dist));
+    // Within a few metres a drop is far out of focus and smeared over the
+    // exposure: a faint ghost, not the long hard white line it would draw
+    // across the frame (REF_INFO4 target: thin, quiet streaks).
+    fade*=mix(.3,1.,smoothstep(1.2,3.2,dist));
     vDrop=vec3(corner,on*fade*min(1.,thin/width*1.6));
     gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
   }

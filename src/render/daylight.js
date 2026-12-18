@@ -3,6 +3,7 @@ import * as T from 'three'
 import { makeSky, sunDirection } from './sky.js'
 import { makeFarShadow } from './far-shadow.js'
 import { onSun, setHours, day, dayUniforms, CLOCK_RATE, DEEP_NIGHT } from './time-of-day.js'
+import { capSamples, frontVisible } from './mirror-faces.js'
 
 // How grey the day is, 0..1, from the weather (render/weather.js, owned
 // elsewhere, reached only through ctx.weather so this works before or
@@ -74,6 +75,10 @@ export async function daylight(ctx) {
   }))
 
   const mirrorFrustum=new T.Frustum(), cameraVP=new T.Matrix4()
+  // The cap's world points and normals, once (the mirror never moves).
+  let capMesh = null, cap = null
+  const capOf = mesh => mesh === capMesh ? cap : (capMesh = mesh, cap = capSamples(mesh))
+  const waterPlanes = () => [ctx.water?.river?.plane, ctx.water?.rain?.plane].filter(Boolean)
   reflecting(probe)
   // One generator for the whole session, refilling one target: re-baking as
   // the sun moves compiles no shaders and allocates nothing.
@@ -197,9 +202,16 @@ export async function daylight(ctx) {
     // A bake starts a fresh refresh, so every face sees the new shadow maps.
     if (bake) face = 6
     // A visible mirror refreshes on its own timer; a bake refreshes it as well.
+    // The timer needs the mirror's face in view (directly or in the river or
+    // puddle sheets): from behind only the back of the cap shows (about a
+    // third of the views that have it in the frustum). Bakes (sun, weather,
+    // lamps) still redraw it from anywhere; the paddy reads the same cube and
+    // already waits for them whenever the mirror is off screen. Captures
+    // ('now') draw it as before, so stills do not depend on the order.
     if (face < 6 && !now) capture(false, false)
     else if (face < 6 || bake || ctx.reflector && (t-lastProbe>(ctx.low ? 4 : .78) || t<lastProbe) &&
-        mirrorFrustum.setFromProjectionMatrix(cameraVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsObject(ctx.reflector)) {
+        mirrorFrustum.setFromProjectionMatrix(cameraVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsObject(ctx.reflector) &&
+        (now || frontVisible(capOf(ctx.reflector), camera.position.x, camera.position.y, camera.position.z, waterPlanes(), .1))) {
       capture(now, bake)
       lastProbe = t
     }

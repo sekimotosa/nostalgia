@@ -53,9 +53,22 @@ function centreline(ctx, bed, rng, root, height, radius, hero, tilt, lean) {
   return anchor
 }
 
+// How far each fine branch's joints sway with the wind (the leaves' flex,
+// grove/materials.js), keyed by the point objects the shoots and sprays are
+// grown from, so whatever grows on a branch tip moves with it.
+const flexAt = new WeakMap()
+const swayOf = point => flexAt.get(point) ?? .004
+
+// Thin branches bend: their tips whip in the gusts and, in a strong wind,
+// lean downwind (REF_INFO4 強風). The joint with the limb stays put; the
+// fork in the middle moves as little as the shoots grown there.
 function fineBranch(bed, rng, a, b, radius) {
   const mid = along(a, b, .49).add(polar(tau * rng(), radius * 2.5, range(rng, -.11, .1)))
-  stem(bed.wood, [a, mid, b], [radius, radius * .71, radius * .18], treeBark, 4, { phase: rng() })
+  const reach = a.distanceTo(b), thin = 1 - Math.min(1, radius / .045)
+  const tip = .006 + .016 * Math.min(1, reach) * (.5 + .5 * thin)
+  stem(bed.wood, [a, mid, b], [radius, radius * .71, radius * .18], treeBark, 4, { phase: rng(), flex: [0, .004, tip] })
+  flexAt.set(mid, .004)
+  flexAt.set(b, tip)
   return mid
 }
 
@@ -69,7 +82,7 @@ function crownTips(bed, rng, root, radius, azimuth, tint, count, detail, maple =
     const brightness = range(rng, .70, 1.27) * (1 + rise * .25)
     spray(bed.leaf, tile, root, ray, reach * range(rng, .83, 1.34),
       tint.clone().multiplyScalar(brightness), range(rng, -1.42, 1.42), {
-        base: .004, flex: range(rng, .025, .07) * Math.min(1, radius * 2),
+        base: swayOf(root), flex: Math.max(swayOf(root) + .012, range(rng, .025, .07) * Math.min(1, radius * 2)),
         arch: detail || radius < 1.35 ? reach * range(rng, .1, .26) : 0, lift: 1.0
       })
   }
@@ -81,8 +94,9 @@ function nearShoot(bed, rng, root, a, tint) {
   const end = root.clone().add(ray)
   const middle = along(root, end, .48)
   middle.y += range(rng, .02, .14)
+  const sway = swayOf(root)
   stem(bed.petal, [root, middle, end], [.006, .004, .001], rgb(0x55452a), 4,
-    { flex: [.004, .012, .022] })
+    { flex: [sway, sway + .008, sway + .018] })
   const count = 8 + Math.floor(rng() * 6)
   for (let i = 1; i <= count; i++) {
     const t = i / count
@@ -92,7 +106,7 @@ function nearShoot(bed, rng, root, a, tint) {
     const leaf = polar(angle, size, size * range(rng, -.91, .51))
     const color = tint.clone().multiplyScalar(range(rng, .76, 1.42))
     blade(bed.leaf, 10, base, leaf, size * range(rng, .54, .74), color,
-      range(rng, -.93, .93), range(rng, .31, .94), .004 + .018 * t, .029)
+      range(rng, -.93, .93), range(rng, .31, .94), sway + .018 * t, Math.max(.029, sway + .018 * t + .008))
   }
 }
 
@@ -235,7 +249,7 @@ export function bamboo(ctx, bed, rng, x, z, height) {
       spray(bed.leaf, j % 2 + 8, tip,
         polar(azimuth + j * 1.87, range(rng, .57, 1.29), range(rng, -.43, .54)),
         range(rng, .68, 1.46), rgb(0xfcfac3, range(rng, .82, 1.34)), rng() * tau,
-        { arch: .125, flex: .1 })
+        { arch: .125, flex: .1, base: swayOf(tip) })
     }
   }
   stem(bed.petal, path, radii, rgb(0x89915b, range(rng, .62, 1.28)), 6, { node: lights })

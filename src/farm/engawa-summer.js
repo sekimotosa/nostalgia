@@ -49,7 +49,7 @@ const LIFE = 7.5, SEGMENTS = 56
 const vertexShader = /* glsl */`
   const float LIFE=${LIFE.toFixed(2)};
   attribute float along, side, strand;
-  uniform float clock, viewHeight, fade;
+  uniform float clock, viewHeight, fade, squall;
   uniform vec3 origin, drift;
   varying float vSide, vAlpha, vAge;
   float windSum(float a,float b){
@@ -59,10 +59,12 @@ const vertexShader = /* glsl */`
   vec3 plume(float age,float s){
     float born=clock-age;
     vec3 p=origin;
-    p.y+=.165*age-.0066*age*age;
+    // A strong wind (ctx.weather.wind) flattens the plume: it rises less,
+    // streams downwind past the eave and tears into a wider, faster curl.
+    p.y+=(.165*age-.0066*age*age)*(1.-.6*squall);
     // Sheltered under the eave: a third of the yard's breeze, leaning out.
-    p+=drift*(.33*windSum(born,clock)*smoothstep(0.,.8,age));
-    float curl=.05*smoothstep(.3,4.5,age);
+    p+=drift*(.33*windSum(born,clock)*smoothstep(0.,.8,age)+squall*.42*age*smoothstep(0.,.6,age));
+    float curl=.05*smoothstep(.3,4.5,age)*(1.+1.6*squall);
     p.x+=curl*(sin(1.7*born+.9*age)+.5*sin(3.9*born+2.1*age+1.3));
     p.z+=curl*(cos(1.3*born+1.1*age+.7)+.5*sin(3.1*born-1.7*age+2.));
     // The sister wisp drifts apart on its own slower curl.
@@ -139,6 +141,7 @@ export function coilSmoke(ctx, tip) {
     origin: { value: origin.clone().add(new T.Vector3(0, .003, 0)) },
     // The breeze of farm/fabric.js blows to +z with a touch of -x.
     drift: { value: new T.Vector3(-.2, 0, 1).normalize() },
+    squall: { value: 0 },
     daySky: dayUniforms.daySky
   }
   const smoke = new T.Mesh(smokeGeometry(origin), new T.ShaderMaterial({
@@ -172,6 +175,7 @@ export function coilSmoke(ctx, tip) {
     // the distance (far away the smoke's fade is 0 and every pixel discards).
     const compile = first
     first = false
+    uniforms.squall.value = Math.min(1, Math.max(0, ctx.weather?.wind?.value || 0))
     smoke.frustumCulled = ember.frustumCulled = !compile
     // Sized by what the eye resolves (see pixelScale), not by distance.
     const perMetre = pixelScale(ctx, camera) / Math.max(.05, camera.position.distanceTo(origin))

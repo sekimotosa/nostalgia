@@ -7,9 +7,10 @@ import { addHamlet } from './hamlet.js'
 import { FarmBuilder, materials } from './mesh.js'
 import { addHouse, addShed } from './home.js'
 import { addWalls } from './walls.js'
+import tatami from './tatami-assets.js'
 
 export function buildFarm(ctx) {
-  const mats = materials(ctx)
+  const mats = materials(ctx, tatami)
   const main = new FarmBuilder(ctx,mats,752)
   const detail = new FarmBuilder(ctx,mats,753)
   addWalls(main,detail)

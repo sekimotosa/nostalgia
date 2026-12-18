@@ -107,7 +107,10 @@ export function makeClouds(ctx, sun = sunDirection) {
       gl_FragColor=clouds(eyeToWorld[3].xyz,rd,pixel,STEPS);
     }`, { ...view, ...forEye }, { LIGHT_STEPS: low ? 4 : 5, STEPS: low ? 56 : 80 })
 
-  const field = makeField()
+  // Captures keep the authored sky (or ?cloudsession=N to check one visit's
+  // later clouds); a visit rolls its own later clouds.
+  const asked = typeof location !== 'undefined' ? parseInt(new URLSearchParams(location.search).get('cloudsession'), 10) : NaN
+  const field = makeField(5, ctx.capture ? (asked > 0 ? asked : 0) : 1 + Math.floor(Math.random() * 0x7ffffffe))
   let atlas = null, list = [], lastMap = -Infinity
   const centre = new T.Vector2()
   const ready = volumes().then(([shapesData, noise]) => {

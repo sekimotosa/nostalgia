@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { sunDirection } from './sky.js'
-import { onSun } from './time-of-day.js'
+import { onSun, dayUniforms } from './time-of-day.js'
 import { summerGLSL, summerFactors, summerEnabled, makeSummerUniforms, makeDust } from './summer.js'
 
 // All scene, reflection, bounce and meter passes operate on linear radiance.
@@ -86,11 +86,12 @@ const adapt = /*glsl*/`
   uniform sampler2D history;
   uniform float delta;
   uniform float exposureCeiling;
+  uniform float exposureBias;
   void main(){
     vec2 measured=textureLod(lightMeter,vec2(.5),5.).rg;
     float average=exp(measured.r/measured.g);
     float old=texture2D(history,vec2(.5)).r;
-    float goal=clamp(1.06*pow(.26/max(.004,average),.5),.66,exposureCeiling);
+    float goal=clamp(1.06*pow(.26/max(.004,average),.5),.66,exposureCeiling)*exposureBias;
     float speed=old<goal?1.9:3.1;
     float exposure=delta<0.?goal:mix(old,goal,1.-exp(-max(0.,delta)*speed));
     gl_FragColor=vec4(exposure,average,0.,1.);
@@ -128,6 +129,8 @@ const finish = () => /*glsl*/`
   uniform float sunlight;
   uniform vec3 sunView;
   uniform vec3 hazeColor;
+  uniform float rainMist;
+  uniform vec4 daySky;
   uniform float aspect;
 
   // Characteristic curve of negative + print: a logistic in log exposure.
@@ -248,6 +251,14 @@ const finish = () => /*glsl*/`
     float grey=luma(c);
     c=mix(c,vec3(grey),air*.3);
     c=mix(c,inscatter,air*.42);
+    // Rain (REF_INFO4 曇りと雨): a white veil of falling water and spray
+    // swallows the middle distance within a few tens of metres; the near
+    // leaves keep their deep, wet colour. The veil is lit by the grey sky.
+    if(rainMist>0.){
+      float veil=rainMist*(1.-exp(-max(depth-4.,0.)/52.))*(1.-sky);
+      vec3 mistColor=vec3(.35,.385,.38)*daySky.rgb;
+      c=mix(c,mistColor,veil*.78);
+    }
 
     // Blue sky prints deeper than it measures (red-blind blue layer, a lens
     // without UV haze): darken and enrich only the blue of the open sky, not
@@ -285,6 +296,8 @@ const finish = () => /*glsl*/`
     y.r+=(y.g-y.r)*.16*leafy;
     y=mix(y,vec3(luma(y)),.05*leafy);
     y=summerPrint(y,leafy);
+    // Rain-washed leaves: the dust is off and the green runs deep.
+    y=max(mix(vec3(luma(y)),y,1.+.3*rainMist*leafy)*(1.-.08*rainMist*leafy),0.);
     // Colour negative print grade: warm cream highlights, slightly cool shadows.
     float shadow=1.-smoothstep(.0,.16,lum);
     float light=smoothstep(.22,.95,lum);
@@ -331,6 +344,9 @@ export function createFilm(ctx) {
     hazeColor: { value: new T.Color(.31,.36,.43) },
     // The meter opens up further after sunset (a slower shutter at dusk).
     exposureCeiling: { value: 2.2 },
+    // Rain: the depth veil (above) and a darker meter, so a rainy day reads
+    // as dim rather than metered back up to a bright grey.
+    rainMist: { value: 0 }, exposureBias: { value: 1 }, daySky: dayUniforms.daySky,
     ...makeSummerUniforms()
   }
   // 夏の表現 (render/summer.js): grade, heat shimmer and dust, weighted by the
@@ -376,10 +392,13 @@ export function createFilm(ctx) {
     uniforms.frame.value = hdr.texture
     const weather = ctx.weather
     const f = summer.factors = summerFactors({ enabled: summer.enabled, sunY: sunDirection.y, sunlight: ctx.sunlight.value,
-      overcast: weather?.overcast, rain: weather?.rain, wind: weather?.wind })
+      overcast: weather?.overcast, rain: weather?.rain, wind: weather?.wind, soak: weather?.soak })
     uniforms.summerDay.value = f.day
     uniforms.summerHeat.value = f.heat * summer.heatScale
     uniforms.summerGolden.value = f.golden
+    const rain = Math.min(1, Math.max(0, weather?.rain?.value || 0)), overcast = Math.min(1, Math.max(0, weather?.overcast?.value || 0))
+    uniforms.rainMist.value = rain
+    uniforms.exposureBias.value = 1 - .1 * overcast - .16 * rain
     uniforms.viewToWorld.value.setFromMatrix4(camera.matrixWorld)
     dust.update({ camera, time: time.value, weight: f.dust, breeze: f.breeze, height: 1 / uniforms.pixel.value.y })
     const visible = ctx.water?.prepare()

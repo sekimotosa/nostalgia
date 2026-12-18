@@ -36,6 +36,9 @@ export function createAudio(ctx) {
   // the 17:00 village chime). On by default, ?homeward=0 turns it off. Loaded
   // and baked after the first gesture, in its own chunk.
   let homeward = null
+  // ダイダラボッチ (giant.js): its footfalls and the earth's groan, late by
+  // the distance. Only when the giant is there (?daidara=0 has neither).
+  let giant = null
   // The 稲波 the eye sees, read at a few points for the wind and the 風鈴
   // (wind.js; the scene clock, so it lines up with the bending rice).
   function paddyWind() {
@@ -55,6 +58,11 @@ export function createAudio(ctx) {
         const baked = await m.bakeHomewardSlowly()
         homeward = m.createHomeward(ac, master.input, { ground: ctx.ground, baked })
       }).catch(error => console.warn('homeward', error))
+    if (ctx.daidara)
+      import('./giant.js').then(async m => {
+        const baked = await m.bakeGiantOffThread()
+        giant = m.createGiantSound(ac, master.input, baked)
+      }).catch(error => console.warn('giant', error))
   }
 
   function start() {
@@ -83,6 +91,7 @@ export function createAudio(ctx) {
     weather.rain = w?.rain?.value ?? 0; weather.overcast = w?.overcast?.value ?? 0; weather.wind = w?.wind?.value ?? 0
     scape.update(ac.currentTime, pose, ctx.sunlight?.value ?? 1, sunDirection.y, weather)
     homeward?.update(ac.currentTime, pose, ctx.day?.hours)
+    giant?.update(ac.currentTime, t, pose)
   })
 
   document.addEventListener('visibilitychange', () => {
